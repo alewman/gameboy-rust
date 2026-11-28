@@ -9,6 +9,9 @@
 //! states had no APU and are refused). An attached Super Game Boy (`Hw::sgb`, `sgb.rs`) is in
 //! the state too, with the PPU's `taps` flag (since `GBRUST03`; `GBRUST02` states are refused),
 //! and its border fade (since `GBRUST04`; the SGB's fields grew, `GBRUST03` states are refused).
+//! `GBRUST05` since gb-apu-rust's state gained the AGB wave banks (`agb_wave`, the clean-room AGB
+//! row; its old `wave_digits` field went): a `GBRUST04` state's APU no longer decodes, and is refused
+//! by its header rather than by bincode failing on the field.
 //! `capture_board_state` is here too.
 
 use serde::{Deserialize, Serialize};
@@ -16,7 +19,7 @@ use sm83::CpuState;
 
 use crate::board::{GameBoy, Hw};
 
-const MAGIC: &[u8; 8] = b"GBRUST04";
+const MAGIC: &[u8; 8] = b"GBRUST05";
 
 #[derive(Serialize, Deserialize)]
 struct Cpu {

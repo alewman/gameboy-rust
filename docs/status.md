@@ -99,7 +99,8 @@ stable clippy (1.99) with `-D warnings`.
 `src/sgb.rs` transcribes `sgb.py` line by line (docs/sgb.md in the reference is the guide). The
 board owns the unit: `Hw::sgb: Option<Box<SuperGameBoy>>`, `None` unless `GameBoy::attach_sgb`
 is called on an `sgb`/`sgb2` row; it is serde, so it is part of the board's save state
-(header `GBRUST04` since the border fade grew the unit; `GBRUST03` states are refused). The
+(header `GBRUST04` since the border fade grew the unit, `GBRUST03` states refused; `GBRUST05`
+since gb-apu-rust's state gained the AGB wave banks, `GBRUST04` states refused). The
 fade runs on the board's clock `t`, which reaches the unit as `Icd::t` (commands) and as an
 argument (`lcd_frame`, `run_fade`, `render`, `save_state`); `render` and `save_state` take the
 fade's due steps first, as the reference's do, so they take `&mut self`, and
