@@ -54,7 +54,8 @@ built-in palettes) is Nintendo's and not reproduced; see gameboy-python's docs/s
 
 ## Status
 
-Every rung passes (measured 2026-11-12; the last rung and the seeded faults at `8887cea`; the
+Every rung passes (all rerun on 2026-12-02 at `80f680e` after gb-apu-rust's clean-room AGB row,
+with the same counts; first measured 2026-11-12; the last rung and the seeded faults at `8887cea`; the
 Super Game Boy row on 2026-11-13 against gameboy-python `ac01aff`: `gameboy-rust-pin-3`,
 `c5e9568`, plus the border fade). Exact
 numbers and commands are in [docs/status.md](docs/status.md). No case was found where

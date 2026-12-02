@@ -1,6 +1,7 @@
 # Status
 
-Every rung passes. The ladder was rerun on 2026-11-12 against the new reference pin, at
+Every rung passes; all of them were rerun on 2026-12-02 after gb-apu-rust's AGB carry (below,
+"AGB-carry rerun"). The ladder was rerun on 2026-11-12 against the new reference pin, at
 `e31d681`; rung 4 on 2026-11-13; the Super Game Boy row (below) and every gate table again on
 2026-11-13 at `518eeb0`, and again with the SGB border fade at `f7a9b78`. Reference:
 gameboy-python at tag `gameboy-rust-pin-2` (`47a97e6`) for the board; the clone is now checked
@@ -70,6 +71,36 @@ external/venv/bin/pip install --no-deps -e external/gameboy-python
 B=${GBTR:-external/gameboy-python/tests/test_roms/gbtr}/blargg
 for f in $B/cpu_instrs/individual/*.gb; do target/release/gameboy $f --protocol blargg-serial --max-frames 2000; done
 ```
+
+## AGB-carry rerun (2026-12-02)
+
+gb-apu-rust took gb-apu-python's clean-room AGB row (`bdf9acb`), which changed the APU's state
+and so this board's save-state header (`cecd8ff`, `GBRUST05`); until now that was gated only by
+`cargo test` and two `--save-at-half` tables. Every gate below ran at `80f680e` (= `cecd8ff`'s
+code; a Cargo.toml comment since) with gb-apu-rust `f5994ef` (= `bdf9acb`'s code; its own ladder
+passes in full, 31 of 31 faults) and sm83-rust `bd4573c`, against gameboy-python `3d1d93e` and
+the reference traces in `external/refcache` (regenerated at `3d1d93e` on 2026-11-26). CPUs 24-31
+(`nice taskset -c 24-31`), 8 jobs; logs in `external/gate-2026-12-02/` (not committed).
+
+- Lockstep, plain and `--save-at-half`, every table identical: cases 36, rung 3 229, rung 5 21,
+  rung 6 48, oamdma 418, SGB 18, rung 7 with `--audio` 119 (889 + 889).
+- Gambatte from skip-boot: DMG-08 1,695 of 1,784 and CGB-04c on `cgb-c` 2,892 of 3,221, both
+  exactly the reference's pass lists. Gambatte audio: 82 of 87, the list identical to the
+  reference's `gambatte_audio.py` output of 2026-11-26.
+- Mealybug DMG 24 of 24 (0 pixels differ); CGB-D 20 of 21; CGB C 25 of 28 (as before; the misses
+  are the reference's own); `gameboy-suite pictures` all exact.
+- Rung 4: 1,360 jobs, 0 differ. The jobs file was regenerated and equals 2026-11-26's apart from
+  the checkout path; the reference's results are 2026-11-26's
+  (`external/carry-2026-11-26/suite-ref.jsonl`, the same reference `3d1d93e`), not rerun.
+- `cargo test --release` 25 pass; `cargo fmt --check` clean; rustup stable clippy 0.1.99 with
+  `-D warnings -W clippy::needless_range_loop` clean.
+- Seeded faults: the board's 18 over `cases.tsv`, `cases-rung3/5/6.tsv` and `cases-targeted.tsv`
+  (168 cases): **17 of 18 caught**, the same as before; still missed: MBC5 ROM bank bit 8 (no case
+  reads banks 256 and up). The SGB's 7 over `cases-sgb.tsv`: **6 of 7 caught**, the same as
+  before; still missed: ATTR_BLK's inside-only edge palette (`tests/sgb.rs` catches it). (A run
+  without `--only` also tries the 7 SGB faults on the DMG/CGB tables, which never attach an SGB:
+  its summary reads "17 of 25"; the SGB faults are judged on `cases-sgb.tsv` only.) No fault
+  touches the APU: gb-apu-rust's own 31 cover it.
 
 ## Carry-down rerun (2026-11-26)
 
@@ -154,9 +185,9 @@ pin-2) and here to match.
 - An MBC5 case with more than 4 MB of ROM, for the one missed fault.
 - An SGB case whose game sends an inside-only ATTR_BLK with a different outside palette, for the
   one missed SGB fault.
-- The SGB is not yet in a player: the speed fork and the browser player can take `sgb.rs` as is
-  (with the fade, its picture calls are `&mut`: `GameBoy::sgb_render`).
-- Later, in other repositories: a speed fork (gameboy-rust-fast) with an SDL2 window.
+
+Done since this list was written: the speed fork exists (gameboy-rust-fast, with an SDL2 `play`
+window), and the SGB is in players (gameboy-rust-fast's `play`, and play-gb through it).
 
 ## APU
 
@@ -171,7 +202,10 @@ gate). Rung 7 above covers the audio itself. `gb_apu::APU` is not `Clone`, so `H
 `GameBoy::save_state()` / `load_state()` carry the CPU (`CpuState`) and all of `Hw`, the APU
 included (gb-apu-rust's `serde` feature, 2026-11-13), except the cartridge ROM/header, the boot
 ROM and the machine row, which come from the console the state is loaded into. The header is
-`GBRUST02` (`GBRUST01` states had no APU and are refused). The gate's round trip
+`GBRUST05` (`src/state.rs`): `GBRUST02` when the APU came in (2026-11-13; `GBRUST01` states had
+no APU), `GBRUST03` with the Super Game Boy and the PPU's `taps` flag, `GBRUST04` with the SGB
+border fade, `GBRUST05` since gb-apu-rust's state gained the AGB wave banks (`cecd8ff`); a state
+with an older header is refused. The gate's round trip
 (`--save-at-half`: save before the middle slice, load into a new console, go on there) is
 identical to the reference's uninterrupted trace on every table: cases 36, rung 3 229, rung 5
 21, rung 6 48, oamdma 418, rung 7 with `--audio` 119 (871 of 871, sample CRCs included).
