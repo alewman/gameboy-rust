@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Board tests that need no ROM files: a small program built in place (CI runs these; the
 //! lockstep and suite rungs need the reference and the test ROMs and run by hand).
 

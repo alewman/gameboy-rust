@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """The lockstep gate's reference side: gameboy-python, traced slice by slice.
 
 Run on the reference's interpreter (external/venv). A slice is 70,224 T of board time (one

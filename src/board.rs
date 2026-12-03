@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The Game Boy: the bus that decodes the CPU's M-cycles and advances every unit inside them
 //! (gameboy-python `board.py`).
 //!

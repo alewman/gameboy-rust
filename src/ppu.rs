@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The PPU's timing, dot by dot: OAM scan, mode 3's length, LY, the STAT line, VBlank
 //! (gameboy-python `ppu.py`).
 //!

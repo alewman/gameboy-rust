@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Compare the reference's and this board's suite results (scripts/suite_ref.py, gameboy-jobs).
 
     python3 scripts/suite_compare.py REF.jsonl RUST.jsonl

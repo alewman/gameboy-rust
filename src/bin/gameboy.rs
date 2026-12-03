@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Run a Game Boy ROM (gameboy-python `__main__.py`, without the window and the trace):
 //!
 //!     gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N]

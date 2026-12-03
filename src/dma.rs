@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! OAM DMA (gameboy-python `dma.py`; its docs/timing.md "OAM DMA").
 //!
 //! Writing $FF46: one M-cycle of nothing, then at M+2 the transfer starts and OAM reads return

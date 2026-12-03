@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Cartridges: the connector protocol, the header, and the memory bank controllers
 //! (gameboy-python `cartridge/__init__.py` and `cartridge/mbc.py`).
 //!

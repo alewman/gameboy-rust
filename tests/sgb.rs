@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The HLE Super Game Boy (sgb.rs): synthetic packets through P1 writes and synthetic LCD lines
 //! through the PPU taps, no ROMs (gameboy-python `tests/test_sgb.py`, transcribed; its PyPy
 //! layout test and its Donkey Kong picture are not: the second is in the lockstep gate,

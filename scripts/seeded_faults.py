@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Seeded faults: build the board with one single-line mutation at a time and check that the
 lockstep gate catches each (a fault is caught when any case's trace differs from the reference's).
 

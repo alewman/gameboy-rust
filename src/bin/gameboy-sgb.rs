@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Run a game on the Super Game Boy row with the HLE SGB (`src/sgb.rs`) and save the 256 x 224
 //! SNES picture (border + colourised Game Boy picture) as PNG: gameboy-python's
 //! `scripts/sgb_picture.py`.

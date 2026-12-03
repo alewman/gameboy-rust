@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Run the rung-4 suite jobs (`scripts/suite_jobs.py`) on this board, one JSON line per job,
 //! as `scripts/suite_ref.py` does on the reference (see it for the fields):
 //!

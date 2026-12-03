@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The joypad matrix at $FF00 (Pan Docs Joypad_Input.md); gameboy-python `joypad.py`.
 //!
 //! Bits 5 and 4 select the button row and the direction row (active low); bits 3-0 read the

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Save states: the whole board, sound unit included (gameboy-python's `state.py` offers only a
 //! comparison snapshot, `capture_board_state`, and no restore; this is the board's own).
 //!

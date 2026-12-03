@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! A small PNG reader for the reference pictures (non-interlaced, types 0/2/3/6, depth 1-8):
 //! gameboy-python `tests/pngread.py`, for the suite runners.
 

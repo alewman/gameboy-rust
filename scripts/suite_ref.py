@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Run the rung-4 suite jobs (scripts/suite_jobs.py) on the reference; one JSON line per job.
 
     external/venv/bin/python scripts/suite_ref.py JOBS --out FILE [--jobs N] [--only TEXT]

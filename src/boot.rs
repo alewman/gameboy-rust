@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Boot ROMs are bring-your-own, and the real one is the default (gameboy-python `boot.py`;
 //! its docs/start-here.md "Boot ROMs").
 //!

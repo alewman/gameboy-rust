@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The cartridge header at $0100-$014F (Pan Docs The_Cartridge_Header.md); gameboy-python
 //! `cartridge/header.py`.
 

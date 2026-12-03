@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Run test ROMs and read their result protocols (gameboy-python `testrom.py`; its
 //! docs/validation.md).
 //!

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! Serial port with nothing attached (gameboy-python `serial.py`).
 //!
 //! SB shifts out MSB first with the internal clock at 8192 Hz. The clock is a toggle flip-flop

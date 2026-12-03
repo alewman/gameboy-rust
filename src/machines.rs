@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The machines, as data: one row per model and revision (gameboy-python `machines.py`).
 //!
 //! DMG-01 with a DMG-CPU B is the reference model (decided 2026-10-05; gameboy-python

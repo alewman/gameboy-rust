@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Find a No-Intro dump for each board class gameboy-python supports (read in place).
 
     python3 scripts/mapper_dumps.py [NOINTRO_DIR]

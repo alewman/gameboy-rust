@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The sound unit: gb-apu-rust (crate `gb_apu`, transcribed from gb-apu-python `b8cab61`, which
 //! equals the reference's `f0a7f48` on the DMG and CGB rows for a board ticking even T: its
 //! docs/status.md). board.py drives gb-apu-python's `APU` through `read`, `write`,

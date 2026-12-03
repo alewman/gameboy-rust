@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The lockstep gate's board side: the same lines as `scripts/gameboy_trace.py` writes from
 //! the reference (see its docstring for the format and the options).
 //!

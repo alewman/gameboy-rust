@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Write the rung-4 suite jobs (JSON Lines) that both boards run and compare verdict by verdict.
 
     external/venv/bin/python scripts/suite_jobs.py --out external/suite-jobs.jsonl

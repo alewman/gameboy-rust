@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The Super Game Boy, high-level: what the SGB's SNES program does with a Game Boy's packets
 //! (gameboy-python `sgb.py`, master `ac01aff`; its docs/sgb.md is the transcriber's guide).
 //!

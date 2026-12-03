@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The system counter, DIV and the timer (gameboy-python `timer.py`; its docs/timing.md "The
 //! system counter").
 //!

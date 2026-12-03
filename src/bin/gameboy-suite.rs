@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 //! The picture- and screen-judged suites, with the reference's rules (gameboy-python
 //! `scripts/gambatte_dmg08.py`, `scripts/mealybug_compare.py`, `scripts/cgb_pictures.py`,
 //! `scripts/cgb_picture.py`, `tests/test_pictures.py`):
