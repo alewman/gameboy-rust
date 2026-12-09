@@ -107,6 +107,8 @@ impl GameBoy {
         hw.cartridge.header = old.cartridge.header.clone();
         hw.cartridge.rom = std::mem::take(&mut old.cartridge.rom);
         hw.bus_log = old.bus_log.take();
+        hw.link = old.link.take(); // the outside ICD2's (link.rs): not in the state, kept
+        hw.ppu.taps |= hw.link.is_some();
         self.hw = hw;
         self.cpu.restore_state(&cpu.to());
         Ok(())

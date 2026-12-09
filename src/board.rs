@@ -27,6 +27,7 @@ use crate::apu::{self, APU};
 use crate::cartridge::Cartridge;
 use crate::dma::{bus_of, Bus as DmaBus};
 use crate::joypad::Joypad;
+use crate::link::Link;
 use crate::machines::{Fea0Read, Machine, DMG_B};
 use crate::ppu::Tap;
 use crate::ppu::{self, OamBugKind, Ppu};
@@ -38,6 +39,8 @@ use crate::timer::Timer;
 /// confirmed by Mooneye boot_regs-dmgABC); F's Z is always set, H and C follow the header
 /// checksum: a, b, c, d, e, h, l
 pub const POST_BOOT_DMG: [u8; 7] = [0x01, 0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D];
+/// ... for an SGB or SGB2 (Pan Docs Power_Up_Sequence.md; A is the boot ROM's $FF50 value)
+pub const POST_BOOT_SGB: [u8; 7] = [0x01, 0x00, 0x14, 0x00, 0x00, 0xC0, 0x60];
 /// ... and for a CGB (Pan Docs Power_Up_Sequence.md): a CGB game, and a DMG game in
 /// compatibility mode
 pub const POST_BOOT_CGB: [u8; 7] = [0x11, 0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D];
@@ -279,6 +282,10 @@ pub struct Hw {
     /// the attached Super Game Boy (`sgb.rs`; the reference's `SuperGameBoy(gb)`), on the
     /// `sgb`/`sgb2` rows only, by `GameBoy::attach_sgb`
     pub sgb: Option<Box<SuperGameBoy>>,
+    /// an outside ICD2's callbacks (`link.rs`: the reference's `joypad.on_write`,
+    /// `ppu.line_out`, `ppu.frame_start` set by the embedding program), by `GameBoy::attach_link`
+    #[serde(skip)]
+    pub link: Option<Box<dyn Link>>,
     /// every M-cycle (`t << 26 | kind << 24 | address << 8 | value`; kind 0 read, 1 write, 2
     /// internal), when the lockstep gate asks for it
     #[serde(skip)]
@@ -365,6 +372,7 @@ impl GameBoy {
             ppu,
             apu: apu::new(cgb),
             sgb: None,
+            link: None,
             bus_log: None,
         };
         let mut gb = GameBoy {
@@ -408,6 +416,10 @@ impl GameBoy {
             self.skip_boot_cgb();
             return;
         }
+        if matches!(self.hw.machine.model, "sgb" | "sgb2") {
+            self.skip_boot_sgb();
+            return;
+        }
         self.cpu.restore_state(&Self::post_boot(POST_BOOT_DMG, f));
         let hw = &mut self.hw;
         // DIV $AB; the low byte is the counter phase at handoff (TEST ROM: the only phase that
@@ -430,6 +442,42 @@ impl GameBoy {
         // source was dmg-sim's quickboot, set aside: docs/provenance.md "Author respect")
         hw.ppu.place(153, 396, 1, &mut ctx);
         hw.apu.skip_boot();
+        hw.boot_mapped = false;
+    }
+
+    /// The state the SGB and SGB2 boot ROMs leave at $0100 (2026-12-09).
+    ///
+    /// Registers: Pan Docs Power_Up_Sequence.md (DOC): A $01 (SGB2 $FF, the value written to
+    /// $FF50, as `boot_disable_value`), F $00, BC $0014, DE $0000, HL $C060. The rest is
+    /// OBSERVED by running the real SGB boot ROM on this board to $0100 over 66 SGB-enhanced
+    /// No-Intro games: P1's select bits $30 (both lines high after the last packet), BGP $FC and
+    /// LCDC $91 as the DMG's, and the hand-off time, which Pan Docs says depends on the header
+    /// (the packet routine sends a 1 bit a cycle faster than a 0): eight values a M-cycle apart,
+    /// 1,955,900 to 1,955,928 T after power-on, DIV's counter and the PPU's dot moving together.
+    /// Skip-boot takes the commonest (14 of 66): counter $D844, line 153 dot 140 (the real time
+    /// is up to 4 T earlier or 24 T later for another header; boot from the real ROM to have it
+    /// exact). The sound registers read as the DMG's (Pan Docs's table gives the same values), but
+    /// no channel is on: the SGB boot ROM plays no chime, so NR52 reads $F0 at $0100 (OBSERVED
+    /// on the same runs; the DMG's $F1 failed Mooneye boot_hwio-S).
+    fn skip_boot_sgb(&mut self) {
+        let mut regs = POST_BOOT_SGB;
+        regs[0] = self.hw.machine.boot_disable_value;
+        self.cpu.restore_state(&Self::post_boot(regs, 0x00));
+        let hw = &mut self.hw;
+        hw.timer.counter = 0xD844;
+        hw.serial.sc = 0;
+        hw.ppu.dma.register = 0xFF;
+        hw.joypad.select = 0x30;
+        hw.ppu.bgp = 0xFC;
+        let mut ctx = IrqCtx {
+            cpu: &mut self.cpu,
+            b: &mut hw.irq,
+        };
+        hw.ppu.write_lcdc(0x91, &mut ctx);
+        hw.ppu.stat_select = 0;
+        hw.ppu.place(153, 140, 1, &mut ctx);
+        hw.apu.skip_boot();
+        hw.apu.ch1.enabled = false;
         hw.boot_mapped = false;
     }
 
@@ -542,6 +590,27 @@ impl GameBoy {
             self.cpu.request_interrupt(4, false, false);
         }
         Ok(())
+    }
+
+    /// Set an outside ICD2's callbacks (the reference's `gb.joypad.on_write = ...`,
+    /// `gb.ppu.line_out = ...`, `gb.ppu.frame_start = ...`; `link.rs`). The PPU's taps go on.
+    pub fn attach_link(&mut self, link: Box<dyn Link>) {
+        self.hw.ppu.taps = true;
+        self.hw.link = Some(link);
+    }
+
+    /// The outside ICD2's link, as its own type (None without one, or of another type).
+    pub fn link_mut<T: Link>(&mut self) -> Option<&mut T> {
+        self.hw
+            .link
+            .as_deref_mut()?
+            .as_any_mut()
+            .downcast_mut::<T>()
+    }
+
+    /// ... and read-only.
+    pub fn link_ref<T: Link>(&self) -> Option<&T> {
+        self.hw.link.as_deref()?.as_any().downcast_ref::<T>()
     }
 
     /// The attached Super Game Boy's picture now (`SuperGameBoy.render`, at the board's `t`).
@@ -922,6 +991,10 @@ impl Hw {
             sgb.p1_write(select, &mut icd);
             irq = icd.irq;
         }
+        if let Some(link) = self.link.as_deref_mut() {
+            // the reference's joypad.on_write, set by an outside ICD2
+            link.on_write(self.joypad.select, &mut self.joypad);
+        }
         if self.joypad.fell(before) || irq {
             cpu.request_interrupt(4, false, false);
         }
@@ -939,6 +1012,14 @@ impl Hw {
                 match tap {
                     Tap::Line(ly, shades) => sgb.lcd_line(*ly as usize, shades),
                     Tap::Frame => sgb.lcd_frame(self.t),
+                }
+            }
+        }
+        if let Some(link) = self.link.as_deref_mut() {
+            for tap in &tapped {
+                match tap {
+                    Tap::Line(ly, shades) => link.line_out(*ly, shades),
+                    Tap::Frame => link.frame_start(),
                 }
             }
         }

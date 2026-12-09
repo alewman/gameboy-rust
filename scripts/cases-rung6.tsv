@@ -37,6 +37,24 @@ machine/sgb2/dmg-acid2	300	$GBTR/dmg-acid2/dmg-acid2.gb	--machine sgb2
 machine/sgb2/stat_irq_blocking	200	$MTS/acceptance/ppu/stat_irq_blocking.gb	--machine sgb2
 machine/sgb2/oam_bug-5	300	$GBTR/blargg/oam_bug/rom_singles/5-timing_bug.gb	--machine sgb2
 machine/sgb2/tetris	900	$NOINTRO/Nintendo - Game Boy/Tetris (World) (Rev 1).zip	--machine sgb2 --input $INPUTS/poke.txt
+# Mooneye's S group on the rows its headers name (gameboy-python b298d24, tests/test_mooneye_sgb.py): from the SGB-CPU
+# boot ROMs (all pass on the reference) and from skip-boot (the SGB hand-off; boot_div-S/boot_div2-S fail there by design)
+machine/sgb/boot_div-S-real	200	$MTS/acceptance/boot_div-S.gb	--machine sgb --boot "$SGBBOOT"
+machine/sgb/boot_div2-S-real	200	$MTS/acceptance/boot_div2-S.gb	--machine sgb --boot "$SGBBOOT"
+machine/sgb/boot_hwio-S-real	200	$MTS/acceptance/boot_hwio-S.gb	--machine sgb --boot "$SGBBOOT"
+machine/sgb/boot_regs-sgb-real	200	$MTS/acceptance/boot_regs-sgb.gb	--machine sgb --boot "$SGBBOOT"
+machine/sgb2/boot_div-S-real	200	$MTS/acceptance/boot_div-S.gb	--machine sgb2 --boot "$SGB2BOOT"
+machine/sgb2/boot_div2-S-real	200	$MTS/acceptance/boot_div2-S.gb	--machine sgb2 --boot "$SGB2BOOT"
+machine/sgb2/boot_hwio-S-real	200	$MTS/acceptance/boot_hwio-S.gb	--machine sgb2 --boot "$SGB2BOOT"
+machine/sgb2/boot_regs-sgb2-real	200	$MTS/acceptance/boot_regs-sgb2.gb	--machine sgb2 --boot "$SGB2BOOT"
+machine/sgb/boot_div-S	200	$MTS/acceptance/boot_div-S.gb	--machine sgb
+machine/sgb/boot_div2-S	200	$MTS/acceptance/boot_div2-S.gb	--machine sgb
+machine/sgb/boot_hwio-S	200	$MTS/acceptance/boot_hwio-S.gb	--machine sgb
+machine/sgb/boot_regs-sgb	200	$MTS/acceptance/boot_regs-sgb.gb	--machine sgb
+machine/sgb2/boot_div-S	200	$MTS/acceptance/boot_div-S.gb	--machine sgb2
+machine/sgb2/boot_div2-S	200	$MTS/acceptance/boot_div2-S.gb	--machine sgb2
+machine/sgb2/boot_hwio-S	200	$MTS/acceptance/boot_hwio-S.gb	--machine sgb2
+machine/sgb2/boot_regs-sgb2	200	$MTS/acceptance/boot_regs-sgb2.gb	--machine sgb2
 machine/cgb/tetris-real	900	$NOINTRO/Nintendo - Game Boy/Tetris (World) (Rev 1).zip	--machine cgb --boot real --input $INPUTS/poke.txt
 machine/cgb/stat_irq_blocking	200	$MTS/acceptance/ppu/stat_irq_blocking.gb	--machine cgb --boot real
 machine/cgb-c/tetris-real	900	$NOINTRO/Nintendo - Game Boy/Tetris (World) (Rev 1).zip	--machine cgb-c --boot real --input $INPUTS/poke.txt

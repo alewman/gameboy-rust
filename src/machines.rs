@@ -131,6 +131,8 @@ pub const SGB2: Machine = Machine {
     model: "sgb2",
     revision: "-",
     boot_rom: "SGB2",
+    // the SGB2's boot ROM writes $FF to $FF50 as the MGB's does (Pan Docs Power_Up_Sequence.md)
+    boot_disable_value: 0xFF,
     ..BASE
 };
 /// CGB hardware: no OAM bug, no STAT write glitch. Reference revision CGB E (Aubrey

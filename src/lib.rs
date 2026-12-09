@@ -16,6 +16,7 @@ pub mod boot;
 pub mod cartridge;
 pub mod dma;
 pub mod joypad;
+pub mod link;
 pub mod machines;
 pub mod pixels;
 pub mod pngread;
