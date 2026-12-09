@@ -1,5 +1,10 @@
 # Status
 
+**2026-12-09: the reference is gameboy-python `b298d24`** (its SGB rows' skip-boot hand-off and
+the SGB2's boot-disable value; below, "SGB rows and the link, 2026-12-09"); rungs 3, 5, 6 (with
+the 16 new Mooneye S rows), 7 `--audio`, oamdma, SGB and `cases.tsv` were rerun against it at
+`5ad80b3`, plain and saved, all identical; rung 4 (the suite jobs) was not.
+
 Every rung passes; all of them were rerun on 2026-12-02 after gb-apu-rust's AGB carry (below,
 "AGB-carry rerun"). The ladder was rerun on 2026-11-12 against the new reference pin, at
 `e31d681`; rung 4 on 2026-11-13; the Super Game Boy row (below) and every gate table again on
@@ -151,6 +156,34 @@ traces differ from pin-3's only in their `sgb=` fields.
 The SGB boot ROM is bring-your-own: the case table uses `$SGBBOOT` / `$SGB2BOOT`, which
 `lockstep.py` finds as MAME's `sns_rom_sgb.zip` / `sns_rom_sgb2.zip` in `$MAME_ROMPATH`; the
 games come from `$NOINTRO` (`NO_INTRO_DIR`).
+
+## SGB rows and the link, 2026-12-09
+
+gameboy-python `b298d24` gives the `sgb`/`sgb2` rows their own skip-boot state (the SGB boot
+ROM's hand-off: A=$01 (SGB2 $FF), F=0, DIV's phase $D844, the LCD at line 153 dot 140, the
+sound's channel 1 off, BGP $FC; the reference's skip_boot `_skip_boot_sgb`, DOC/TEST ROM:
+Mooneye's boot_regs-sgb/-sgb2, boot_hwio-S) and the SGB2's boot-disable value $FF. Carried down
+in `5ad80b3` (`Board::skip_boot_sgb`, `machines.rs`, `boot.rs`'s two No-Intro SGB-CPU sets by
+SHA-256). The same commit adds `src/link.rs`: a `Link` trait object on `Hw`, called where the
+reference calls a host's `joypad.on_write`, `ppu.line_out` and `ppu.frame_start` (P1 writes
+before the interrupt check; the line and frame taps after each PPU tick), so an embedding board
+can be the Game Boy's other side; snes-rust's ICD2 (`sgb.rs`) is the one user. With no link
+attached nothing changes (every table identical, below).
+
+Rows: `cases-rung6.tsv` gains Mooneye's S tests on both rows, 16 cases (boot_div-S, boot_div2-S,
+boot_hwio-S, boot_regs-sgb/-sgb2 from the real SGB/SGB2 boot ROMs and from skip-boot). The
+reference's SGB traces were set aside (`external/old/refcache-pre-b298d24`, 26 files) and
+regenerated. Results at `5ad80b3` against `b298d24` (`lockstep.py --cases ...`, each also
+`--save-at-half`): rung 6 64 of 64, SGB 18 of 18, `cases.tsv` 36, rung 5 21, rung 3 229, oamdma
+418, rung 7 `--audio` 119, all identical (`external/gate-b298d24-*.log`); 10 non-SGB reference
+traces regenerated at `b298d24` byte-identical to the cache. On this board directly, the 8 S
+tests pass from the real boot ROMs; from skip-boot boot_hwio-S and boot_regs pass and the two
+boot_div tests fail, as on the reference (skip-boot starts at the hand-off's DIV phase but not
+its sub-phase). Seeded faults: 4 new (the SGB skip-boot DIV phase, its LCD dot, its sound, the
+SGB2's boot-disable value), **4 of 4 caught** (`external/faults-b298d24.log`); the fault runner
+now kills a table's run after 1,800 s and counts it as caught ("hang"). The venv's sm83-python
+and gb-apu-python stay at `1f312fa` and `d4393c6` (b298d24's pins differ from them in comments
+and the AGB row only).
 
 ## Findings about the reference
 

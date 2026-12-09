@@ -7,12 +7,16 @@ lockstep gate catches each (a fault is caught when any case's trace differs from
 
 The mutations are applied to a copy of the tree (a git worktree at external/faults-tree, built
 into external/faults-target), never to this checkout. The reference's traces come from
---reference-cache external/refcache (run the gate once first). Stdlib only.
+--reference-cache external/refcache (run the gate once first). A table that runs past
+TABLE_LIMIT under a fault is a hang, counted as caught (its process group killed by id). Stdlib
+only.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
@@ -88,7 +92,21 @@ FAULTS = [
     ("sgb: fade-in formula", "src/sgb.rs",
      "channel = channel.min(tick - FADE_IN_TICK as u16 + 1);",
      "channel = channel.min(tick - FADE_IN_TICK as u16);"),
+    # the SGB skip-boot hand-off (gameboy-python b298d24; scripts/cases-rung6.tsv)
+    ("board: SGB skip-boot DIV phase", "src/board.rs",
+     "hw.timer.counter = 0xD844;", "hw.timer.counter = 0xD848;"),
+    ("board: SGB skip-boot LCD dot", "src/board.rs",
+     "hw.ppu.place(153, 140, 1, &mut ctx);", "hw.ppu.place(153, 144, 1, &mut ctx);"),
+    ("board: SGB skip-boot sound", "src/board.rs",
+     "hw.apu.ch1.enabled = false;", "hw.apu.ch1.enabled = true;"),
+    ("machines: SGB2 boot_disable_value", "src/machines.rs",
+     "MGB's does (Pan Docs Power_Up_Sequence.md)\n    boot_disable_value: 0xFF,",
+     "MGB's does (Pan Docs Power_Up_Sequence.md)\n    boot_disable_value: 0x01,"),
 ]
+
+#: seconds one table's lockstep may take under a fault before it counts as a hang (caught: the
+#: fault changed what can be observed; the process group is killed by its id)
+TABLE_LIMIT = 1800
 
 
 def run(cmd, **kw) -> subprocess.CompletedProcess:
@@ -127,11 +145,20 @@ def main() -> int:
         tried += 1
         found = []
         for table in tables:
-            gate = run([sys.executable, str(ROOT / "scripts" / "lockstep.py"), "--cases", str(table),
-                        "--rust", str(TARGET / "release" / "gameboy-trace"), "--jobs", str(args.jobs),
-                        "--reference-cache", str(ROOT / "external" / "refcache"),
-                        "--traces", str(ROOT / "external" / "faults-traces")])
-            found += [line.split(":")[0] for line in gate.stdout.splitlines()
+            process = subprocess.Popen(
+                [sys.executable, str(ROOT / "scripts" / "lockstep.py"), "--cases", str(table),
+                 "--rust", str(TARGET / "release" / "gameboy-trace"), "--jobs", str(args.jobs),
+                 "--reference-cache", str(ROOT / "external" / "refcache"),
+                 "--traces", str(ROOT / "external" / "faults-traces")],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True)
+            try:
+                stdout, _ = process.communicate(timeout=TABLE_LIMIT)
+            except subprocess.TimeoutExpired:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.communicate()
+                found.append(f"hang on {table.name}")
+                continue
+            found += [line.split(":")[0] for line in stdout.splitlines()
                       if ": " in line and ": identical" not in line and not line.startswith(" ")]
         caught += bool(found)
         print(f"{name}: {'CAUGHT' if found else 'MISSED'} ({len(found)} cases{': ' + ', '.join(found[:3]) if found else ''})", flush=True)
