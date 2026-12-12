@@ -1,5 +1,9 @@
 # gameboy-rust
 
+> **Lineage:** gameboy-python → **gameboy-rust** → gameboy-rust-fast → play-gb · cores:
+> sm83-rust, gb-apu-rust · fixes start in gameboy-python and flow down by merges ·
+> [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
+
 A Rust Game Boy (DMG and CGB) board transcribed from
 [gameboy-python](https://github.com/alewman/gameboy-python), whose reference is now tag
 `gameboy-rust-pin-4` (`030d3a7`), and proven equivalent to it in lockstep: every CPU bus M-cycle (address, value,
