@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! HuC1, HuC3 and Mani's MMM01 cartridges, on images made here: gameboy-python's
-//! `tests/test_huc.py`, its 43 tests under the same names, and three of the save state's own.
+//! `tests/test_huc.py`, its 43 tests under the same names, three of the save state's own and
+//! one for a seeded fault the 43 let through.
 //!
 //! The answers come from documents and from other people's readings of real cartridges
 //! (`cartridge/huc.rs` names both), not from a test program: these tests hold the code to them and
@@ -146,6 +147,17 @@ fn huc1_infrared_register_replaces_the_ram() {
     assert_eq!(cart.read(0xA000, 0), Some(0xC1));
     cart.write(0x0000, 0x00, 0);
     assert_eq!(cart.read(0xA000, 0), Some(0x77));
+    assert_eq!(cart.read(0xB000, 0), Some(0));
+}
+
+/// Not the reference's: its test above writes 1 and then 0 to one address, so a write that reached
+/// the RAM as well would leave the 0 it looks for (a seeded fault got through on it).
+#[test]
+fn huc1_infrared_write_leaves_the_ram() {
+    let mut cart = huc1();
+    cart.write(0x0000, 0x0E, 0);
+    cart.write(0xB000, 0x01, 0);
+    cart.write(0x0000, 0x00, 0);
     assert_eq!(cart.read(0xB000, 0), Some(0));
 }
 
@@ -476,14 +488,16 @@ fn busy_huc3() -> Cartridge {
     cart
 }
 
-/// The chip's fields by name, the RAM among them.
+/// The chip's fields by name, the RAM among them; and the chip as `Debug` prints it, since a field
+/// that serde skips is missing by name on both sides of a comparison.
 fn fields(cart: &Cartridge) -> serde_json::Map<String, serde_json::Value> {
-    let chip = match &cart.mapper {
-        Mapper::Huc1(m) => serde_json::to_value(m),
-        Mapper::Huc3(m) => serde_json::to_value(m),
+    let (chip, whole) = match &cart.mapper {
+        Mapper::Huc1(m) => (serde_json::to_value(m), format!("{m:?}")),
+        Mapper::Huc3(m) => (serde_json::to_value(m), format!("{m:?}")),
         _ => panic!("another chip"),
     };
     let mut out = chip.unwrap().as_object().unwrap().clone();
+    out.insert("chip".into(), whole.into());
     out.insert("ram".into(), serde_json::to_value(&cart.ram).unwrap());
     out
 }
