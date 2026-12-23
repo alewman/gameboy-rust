@@ -5,6 +5,9 @@ lockstep gate catches each (a fault is caught when any case's trace differs from
 
     python3 scripts/seeded_faults.py [--cases FILE ...] [--only NAME] [--jobs N]
 
+The ``chip:`` faults (the cartridge rules of gameboy-python 228975f) are judged by ``tests/huc.rs``
+instead, which must pass without a fault first: caught when a test fails or hangs.
+
 The mutations are applied to a copy of the tree (a git worktree at external/faults-tree, built
 into external/faults-target), never to this checkout. The reference's traces come from
 --reference-cache external/refcache (run the gate once first). A table that runs past
@@ -16,6 +19,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -104,13 +108,155 @@ FAULTS = [
      "MGB's does (Pan Docs Power_Up_Sequence.md)\n    boot_disable_value: 0x01,"),
 ]
 
+HUC, MOD = "src/cartridge/huc.rs", "src/cartridge/mod.rs"
+# The cartridge rules of gameboy-python 228975f, judged by tests/huc.rs and not by the lockstep: a
+# game shows few of them (no game here writes a nybble that is read only, for one). The last two
+# groups are this board's own: the zip reader's and the state file's.
+FAULTS += [("chip: " + name, file, old, new) for name, file, old, new in [
+    ("HuC1 infrared polarity", HUC,
+     "return Some(0xC0 | self.light as u8);", "return Some(0xC1 ^ self.light as u8);"),
+    ("HuC1 infrared select value", HUC, "self.ir_mode = value == 0x0E;", "self.ir_mode = value == 0x0D;"),
+    ("HuC1 5-bit ROM bank", HUC, "self.romb = (value & 0x3F) as usize;", "self.romb = (value & 0x1F) as usize;"),
+    ("HuC1 bank 0 reads as 1", HUC,
+     "self.romb = (value & 0x3F) as usize;", "self.romb = (value & 0x3F).max(1) as usize;"),
+    ("HuC1 1-bit RAM bank", HUC,
+     "self.ramb = (value & 0x03) as usize;\n        } else if (0xA000..0xC000).contains(&a) {\n            if self.ir_mode",
+     "self.ramb = (value & 0x01) as usize;\n        } else if (0xA000..0xC000).contains(&a) {\n            if self.ir_mode"),
+    ("HuC1 infrared write reaches the RAM", HUC,
+     "if self.ir_mode {\n                self.ir_led = value & 1 != 0;\n            } else if !ram",
+     "if self.ir_mode {\n                self.ir_led = value & 1 != 0;\n            }\n            if !ram"),
+    ("HuC1 RAM never written", HUC, "} else if !ram.is_empty() {", "} else if false {"),
+    ("HuC3 6-bit ROM bank", HUC, "self.romb = (value & 0x7F) as usize;", "self.romb = (value & 0x3F) as usize;"),
+    ("HuC3 bank 0 reads as 1", HUC,
+     "self.romb = (value & 0x7F) as usize;", "self.romb = (value & 0x7F).max(1) as usize;"),
+    ("HuC3 1-bit RAM bank", HUC,
+     "self.ramb = (value & 0x03) as usize;\n        } else if (0xA000..0xC000).contains(&a) {\n            if self.mode",
+     "self.ramb = (value & 0x01) as usize;\n        } else if (0xA000..0xC000).contains(&a) {\n            if self.mode"),
+    ("HuC3 select's high bits count", HUC, "self.mode = value & 0x0F;", "self.mode = value;"),
+    ("HuC3 mode 0 writable", HUC, "if self.mode == 0xA {", "if self.mode == 0xA || self.mode == 0 {"),
+    ("HuC3 mode 0 not readable", HUC, "if mode == 0x0 || mode == 0xA {", "if mode == 0xA {"),
+    ("HuC3 never ready", HUC, "Some(0x83 | self.command & 0x7C)", "Some(0x82 | self.command & 0x7C)"),
+    ("HuC3 semaphore hides the command", HUC, "Some(0x83 | self.command & 0x7C)", "Some(0xFF)"),
+    ("HuC3 infrared reads as a HuC1's", HUC,
+     "Some(shown & 0xFC | self.light as u8)", "Some(0xC0 | self.light as u8)"),
+    ("HuC3 infrared shows the response", HUC,
+     "Some(shown & 0xFC | self.light as u8)", "Some(shown | self.light as u8)"),
+    ("HuC3 infrared transmitter", HUC,
+     "self.mode == 0xE {\n                self.ir_led = value & 1 != 0;",
+     "self.mode == 0xE {\n                self.ir_led = false;"),
+    ("HuC3 response hides the command", HUC,
+     "let shown = 0x80 | self.command & 0x70 | self.response;", "let shown = 0xF0 | self.response;"),
+    ("HuC3 $B not readable", HUC, "return Some(0x80 | self.command);", "return Some(0xFF);"),
+    ("HuC3 semaphore polarity", HUC, "if value & 1 == 0 {", "if value & 1 != 0 {"),
+    ("HuC3 any $D write runs", HUC, "if value & 1 == 0 {", "if true {"),
+    ("HuC3 $B runs at once", HUC, "self.command = value & 0x7F;", "self.command = value & 0x7F;\n                self.execute(t);"),
+    ("HuC3 commands 0 and 2 step", HUC, "if command == 1 || command == 3 {", "if command <= 3 {"),
+    ("HuC3 command 3 does not step", HUC, "if command == 1 || command == 3 {", "if command == 1 {"),
+    ("HuC3 index does not wrap", HUC, "self.index.wrapping_add(1)", "self.index.saturating_add(1)"),
+    ("HuC3 4x clears the high nybble", HUC, "self.index & 0xF0 | argument,", "argument,"),
+    ("HuC3 5x clears the low nybble", HUC, "self.index & 0x0F | argument << 4,", "argument << 4,"),
+    ("HuC3 command 7 does something", HUC, "_ => {} // 7", "_ => self.index = 0, // 7"),
+    ("HuC3 $07 holds four bits", HUC, "= argument & 1; // THREAD", "= argument; // THREAD"),
+    ("HuC3 $08 writable", HUC, "!(0x08..0x20).contains", "!(0x09..0x20).contains"),
+    ("HuC3 $1F writable", HUC, "!(0x08..0x20).contains", "!(0x08..0x1F).contains"),
+    ("HuC3 $20 read only", HUC, "!(0x08..0x20).contains", "!(0x08..0x21).contains"),
+    ("HuC3 status 0", HUC, "self.response = 1;", "self.response = 0;"),
+    ("HuC3 $60 copies seven", HUC, "copy_within(0x10..0x16, 0x00)", "copy_within(0x10..0x17, 0x00)"),
+    ("HuC3 $61 ignores $06", HUC,
+     "if self.memory[0x06] != 1 || self.memory[0x07] != 0 {", "if self.memory[0x07] != 0 {"),
+    ("HuC3 $61 ignores $07", HUC,
+     "if self.memory[0x06] != 1 || self.memory[0x07] != 0 {", "if self.memory[0x06] != 1 {"),
+    ("HuC3 $61 leaves $06", HUC, "        self.memory[0x06] = 0;\n", ""),
+    ("HuC3 $61 sets five nybbles", HUC, "copy_within(0x00..0x06, 0x10)", "copy_within(0x00..0x05, 0x10)"),
+    ("HuC3 event not moved", HUC, "(minutes & 0x7FF) + moved;", "(minutes & 0x7FF) + 0 * moved;"),
+    ("HuC3 event does not wrap", HUC, "event.rem_euclid(CLOCK_RANGE)", "event.clamp(0, CLOCK_RANGE - 1)"),
+    ("HuC3 end bit counted as time", HUC, "(minutes & 0x7FF) + moved;", "minutes + moved;"),
+    ("HuC3 end bit lost", HUC, "(event % MINUTES_PER_DAY) | (minutes & 0x800)", "event % MINUTES_PER_DAY"),
+    ("HuC3 minute length", HUC, "MINUTE_T: u64 = 60 * 4_194_304;", "MINUTE_T: u64 = 60 * 4_194_300;"),
+    ("HuC3 minute one cycle late", HUC, "if self.phase >= MINUTE_T {", "if self.phase > MINUTE_T {"),
+    ("HuC3 day length", HUC, "MINUTES_PER_DAY: i64 = 1440;", "MINUTES_PER_DAY: i64 = 1441;"),
+    ("HuC3 day range", HUC, "CLOCK_RANGE: i64 = 4096 *", "CLOCK_RANGE: i64 = 4095 *"),
+    ("HuC3 a new power-on loses time", HUC, "{ t - self.now } else { t };", "{ t - self.now } else { 0 };"),
+    ("HuC3 a command does not tick the clock", HUC, "        self.tick_to(t);\n        let (command,", "        let _ = t;\n        let (command,"),
+    ("HuC3 one $6E is enough", HUC, "if !armed {\n                self.tone_armed = true;\n            } else if", "let _ = armed;\n            if"),
+    ("HuC3 a tone without $27", HUC, "} else if self.memory[0x27] != 0 {", "} else {"),
+    ("HuC3 the pair not broken", HUC,
+     "std::mem::replace(&mut self.tone_armed, false);",
+     "self.tone_armed;\n        self.tone_armed = armed && argument != 0x0E;"),
+    ("HuC3 a tone leaves $00-$06", HUC, "self.memory[0x00..0x07].fill(0);", ""),
+    ("HuC3 constant $09", HUC, "memory[0x09] = 1;", "memory[0x09] = 0;"),
+    ("HuC3 constant $1E", HUC, "memory[0x1E] = 0xE;", "memory[0x1E] = 0;"),
+    ("HuC3 constant $1F", HUC, "memory[0x1F] = 1;", "memory[0x1F] = 0;"),
+    ("HuC3 save: nybble order", HUC, "m[0] | m[1] << 4)", "m[1] | m[0] << 4)"),
+    ("HuC3 save: the running minute", HUC, "&(self.phase as u32).to_le_bytes()", "&0u32.to_le_bytes()"),
+    ("HuC3 load: the running minute", HUC, "from_le_bytes(phase.try_into().unwrap()) as u64 % MINUTE_T;", "from_le_bytes(phase.try_into().unwrap()) as u64 * 0;"),
+    ("HuC3 load: another's trailer taken", HUC, " && trailer.starts_with(&HUC3_TAG) {", " {"),
+    ("HuC3 load: a short trailer taken", HUC, "if trailer.len() >= HUC3_TRAILER && ", "if !trailer.is_empty() || "),
+    ("save without catching up", MOD, "        self.tick_to(t);\n        match", "        match"),
+    ("HuC3 saves its RAM alone", MOD, "                data.extend(m.trailer());\n", "                let _ = m;\n"),
+    ("HuC3 trailer not loaded", MOD, "m.load_trailer(&data[n..]);", "m.load_trailer(&[]);"),
+    ("HuC1 checksum not asked", MOD, "Board::Huc1 if header.checksum_ok =>", "Board::Huc1 =>"),
+    ("HuC3 checksum not asked", MOD, "Board::Huc3 if header.checksum_ok =>", "Board::Huc3 =>"),
+    ("Mani: the menu's checksum not asked", MOD, "0x11 && menu.checksum_ok &&", "0x11 &&"),
+    ("Mani: the first header not asked", MOD, "menu.checksum_ok && header.board == Board::Mbc1 {", "menu.checksum_ok {"),
+    ("Mani: any MBC3 type", MOD, "if menu.cartridge_type == 0x11 &&", "if menu.board == Board::Mbc3 &&"),
+    ("Mani: the rule gone", MOD, "if menu.cartridge_type == 0x11 &&", "if menu.cartridge_type == 0x7F &&"),
+    ("Mani: the menu's board name", MOD, "            menu.board = Board::Mmm01;\n", "            menu.board = Board::Mbc3;\n"),
+    ("MMM01 mask not shifted", MOD, "(value >> 1 & 0x1E) as usize", "(value & 0x3E) as usize"),
+    ("MMM01 mask bit 0 counts", MOD, "(value >> 1 & 0x1E) as usize", "(value >> 1 & 0x1F) as usize"),
+    ("MMM01 bank 0 takes the game's bits", MOD,
+     "            self.rom_low & self.rom_mask_bits\n", "            self.rom_low & !self.rom_mask_bits & 0x1F\n"),
+    ("MMM01 multiplex, mode 0", MOD,
+     "                self.ram_low & self.ram_mask\n", "                self.ram_low & !self.ram_mask & 3\n"),
+    ("MMM01 RAM bank in mode 0", MOD,
+     "self.ram_low & self.ram_mask // mode 0", "self.ram_low & !self.ram_mask & 3 // mode 0"),
+    ("zip: the first member, whatever it is", "src/boot.rs", "            chosen = i;\n", "            chosen = 0;\n"),
+    ("zip: read raw", "src/bin/gameboy.rs", "let data = read_rom(&rom)", "let data = std::fs::read(&rom)"),
+    ("state: the old format number", "src/state.rs", 'b"GBRUST06"', 'b"GBRUST05"'),
+    ("state: another chip's taken", "src/state.rs", " || !same_chip {", " || (!same_chip && false) {"),
+    ("state: loses the index", HUC, "    pub index: u8,", "    #[serde(skip)]\n    pub index: u8,"),
+    ("state: loses the armed tone", HUC, "    pub tone_armed: bool,", "    #[serde(skip)]\n    pub tone_armed: bool,"),
+    ("state: loses the running minute", HUC, "    pub phase: u64,", "    #[serde(skip)]\n    pub phase: u64,"),
+    ("state: loses the clock's count", HUC, "    pub now: u64,", "    #[serde(skip)]\n    pub now: u64,"),
+    ("state: loses the HuC1's select", HUC, "    pub ir_mode: bool,", "    #[serde(skip)]\n    pub ir_mode: bool,"),
+]]
+
 #: seconds one table's lockstep may take under a fault before it counts as a hang (caught: the
 #: fault changed what can be observed; the process group is killed by its id)
 TABLE_LIMIT = 1800
+#: ... and tests/huc.rs (it takes under a second)
+TESTS_LIMIT = 120
 
 
 def run(cmd, **kw) -> subprocess.CompletedProcess:
     return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def near_cargo_toml() -> None:
+    """The tree's path dependencies, from the worktree's place."""
+    cargo = TREE / "Cargo.toml"
+    cargo.write_text(cargo.read_text().replace('path = "../', f'path = "{ROOT.parent}/'))
+
+
+def chip_tests() -> tuple[str | None, list[str]]:
+    """Build and run the tree's tests/huc.rs: (why it did not build, the tests that failed)."""
+    command = ["cargo", "test", "--release", "-q", "--test", "huc",
+               "--manifest-path", str(TREE / "Cargo.toml"), "--target-dir", str(TARGET)]
+    build = run([*command, "--no-run"])
+    if build.returncode:
+        return build.stderr[-300:], []
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               text=True, start_new_session=True)
+    try:
+        stdout, _ = process.communicate(timeout=TESTS_LIMIT)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        return None, ["hang"]
+    if process.returncode == 0:
+        return None, []
+    failed = re.findall(r"^---- (\S+) stdout ----$", stdout, re.M)
+    return None, failed or [f"exit status {process.returncode}"]
 
 
 def main() -> int:
@@ -126,6 +272,13 @@ def main() -> int:
     caught = 0
     tried = 0
     unjudged = []  # a fault whose text has moved, or that does not build, fails the run
+    if any(name.startswith("chip: ") and (not args.only or args.only in name) for name, *_ in FAULTS):
+        run(["git", "-C", str(TREE), "checkout", "--", "."], check=True)
+        near_cargo_toml()
+        broken, failed = chip_tests()
+        if broken or failed:
+            print(f"FAIL: tests/huc.rs does not pass without a fault: {broken or failed}")
+            return 1
     for name, file, old, new in FAULTS:
         if args.only and args.only not in name:
             continue
@@ -137,8 +290,17 @@ def main() -> int:
             unjudged.append(name)
             continue
         path.write_text(text.replace(old, new))
-        cargo = TREE / "Cargo.toml"  # the path dependencies, from the worktree's place
-        cargo.write_text(cargo.read_text().replace('path = "../', f'path = "{ROOT.parent}/'))
+        near_cargo_toml()
+        if name.startswith("chip: "):
+            broken, failed = chip_tests()
+            if broken:
+                print(f"{name}: NOT JUDGED, BUILD FAILED {broken}", flush=True)
+                unjudged.append(name)
+                continue
+            tried += 1
+            caught += bool(failed)
+            print(f"{name}: {'CAUGHT' if failed else 'MISSED'} ({len(failed)} tests{': ' + ', '.join(failed[:3]) if failed else ''})", flush=True)
+            continue
         build = run(["cargo", "build", "--release", "-q", "--bin", "gameboy-trace",
                      "--manifest-path", str(TREE / "Cargo.toml"), "--target-dir", str(TARGET)])
         if build.returncode:

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Cartridges: the connector protocol, the header, and the memory bank controllers
-//! (gameboy-python `cartridge/__init__.py` and `cartridge/mbc.py`).
+//! (gameboy-python `cartridge/__init__.py` and `cartridge/mbc.py`; `huc.rs` is its
+//! `cartridge/huc.py`).
 //!
 //! `read`/`write` take the full 16-bit external-bus address and the board's T-cycle count; a
 //! read returns `None` for an open bus. This module imports nothing from the rest of the board.
@@ -11,10 +12,12 @@
 //! deterministic source the lockstep gate gives both boards.
 
 pub mod header;
+pub mod huc;
 
 use serde::{Deserialize, Serialize};
 
 pub use header::{parse_header, Board, Header};
+pub use huc::{Huc1, Huc3};
 
 /// The MBC3 timer's time source, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -34,6 +37,8 @@ pub enum Mapper {
     Mbc3(Mbc3),
     Mbc5(Mbc5),
     Mmm01(Mmm01),
+    Huc1(Huc1),
+    Huc3(Huc3),
 }
 
 /// A cartridge: a ROM, optional RAM, and its mapper (the reference's `Cartridge`, whose plain
@@ -62,12 +67,23 @@ fn has_logo_at(rom: &[u8], offset: usize) -> bool {
 /// (gameboy-python docs/cartridge.md "Measured coverage"): an 8 Mbit MBC1 image with the logo
 /// again at $40104 is a multicart (MBC1M wiring), and a ROM whose last 32 KiB hold a header with
 /// the logo and an MMM01 type byte is an MMM01 compilation (its first game's header says
-/// something else). `clock` is the MBC3 timer's time source.
+/// something else). `clock` is the MBC3 timer's time source; a HuC3 counts the board's cycles.
+///
+/// Mani's 4 in 1 cartridges name an MBC3 ($11) in the menu's header and are MMM01s all the same
+/// (Pan Docs M161.md: every one but the first). They are taken as such when the menu's header is
+/// whole and the first game's header says MBC1: a real MBC3 names itself in both.
+///
+/// A HuC1 or HuC3 must have a good header checksum: their type bytes, $FF and $FE, are also what
+/// an image without a header (Sachen's multicarts, Pro Action Replay) shows by chance.
 pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
     let header = parse_header(rom);
     if rom.len() >= 0x8000 && has_logo_at(rom, rom.len() - 0x8000 + 0x104) {
-        let menu = parse_header(&rom[rom.len() - 0x8000..]);
+        let mut menu = parse_header(&rom[rom.len() - 0x8000..]);
         if menu.board == Board::Mmm01 {
+            return Ok(Cartridge::mmm01(rom, menu));
+        }
+        if menu.cartridge_type == 0x11 && menu.checksum_ok && header.board == Board::Mbc1 {
+            menu.board = Board::Mmm01;
             return Ok(Cartridge::mmm01(rom, menu));
         }
     }
@@ -80,6 +96,8 @@ pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
         Board::Mbc2 => Cartridge::mbc2(rom, header),
         Board::Mbc3 => Cartridge::mbc3(rom, header, clock),
         Board::Mbc5 => Cartridge::mbc5(rom, header),
+        Board::Huc1 if header.checksum_ok => Cartridge::huc1(rom, header),
+        Board::Huc3 if header.checksum_ok => Cartridge::huc3(rom, header),
         _ => {
             return Err(format!(
                 "cartridge board {:?} (type ${:02X})",
@@ -196,6 +214,18 @@ impl Cartridge {
         cart
     }
 
+    pub fn huc1(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        cart.mapper = Mapper::Huc1(Huc1::new(rom_mask(&cart.rom)));
+        cart
+    }
+
+    pub fn huc3(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        cart.mapper = Mapper::Huc3(Huc3::new(rom_mask(&cart.rom)));
+        cart
+    }
+
     pub fn read(&mut self, address: u16, _t: u64) -> Option<u8> {
         let a = address as usize;
         let ram_len = self.ram.len();
@@ -295,6 +325,8 @@ impl Cartridge {
                 }
                 None
             }
+            Mapper::Huc1(m) => m.read(a, &self.rom, &self.ram),
+            Mapper::Huc3(m) => m.read(a, &self.rom, &self.ram),
         }
     }
 
@@ -409,27 +441,43 @@ impl Cartridge {
                         m.mode = (value & 1) as usize;
                     }
                     if !m.mapped {
-                        m.rom_mask_bits = (value & 0x3E) as usize;
+                        m.rom_mask_bits = (value >> 1 & 0x1E) as usize; // bits 1-5; bit 1 is ignored
                         m.multiplex = value & 0x40 != 0;
                     }
                 } else if (0xA000..0xC000).contains(&a) && m.ram_enabled && ram_len > 0 {
                     self.ram[m.ram_offset(a, ram_len)] = value;
                 }
             }
+            Mapper::Huc1(m) => m.write(a, value, &mut self.ram),
+            Mapper::Huc3(m) => m.write(a, value, t, &mut self.ram),
         }
     }
 
-    /// Clocked parts (the MBC3 RTC) catch up lazily; nothing to do.
-    pub fn tick_to(&mut self, _t: u64) {}
+    /// Clocked parts catch up lazily: the HuC3's clock does here (the MBC3's reads its own time
+    /// source).
+    pub fn tick_to(&mut self, t: u64) {
+        if let Mapper::Huc3(m) = &mut self.mapper {
+            m.tick_to(t);
+        }
+    }
 
     /// The audio-in pin: no licensed board here drives it.
     pub fn vin(&self, _t: u64) -> i32 {
         0
     }
 
-    /// Battery-backed RAM to persist, or None.
+    /// Battery-backed RAM to persist, or None. A clock that counts cycles catches up to `t` first:
+    /// the reference's frontend calls `tick_to` before its `save_ram`; here every host does, by
+    /// giving the board's time.
     pub fn save_ram(&mut self, t: u64) -> Option<Vec<u8>> {
+        self.tick_to(t);
         match &mut self.mapper {
+            // the RAM, then the processor's memory and the running minute
+            Mapper::Huc3(m) => {
+                let mut data = self.ram.clone();
+                data.extend(m.trailer());
+                Some(data)
+            }
             Mapper::Mbc2(_) => {
                 if self.header.has_battery {
                     Some(self.ram.clone())
@@ -466,6 +514,9 @@ impl Cartridge {
         let n = data.len().min(self.ram.len());
         let ram_len = self.ram.len();
         self.ram[..n].copy_from_slice(&data[..n]);
+        if let Mapper::Huc3(m) = &mut self.mapper {
+            m.load_trailer(&data[n..]);
+        }
         if let Mapper::Mbc3(m) = &mut self.mapper {
             if self.header.has_timer && data.len() >= ram_len + RTC_TRAILER {
                 let raw = &data[ram_len..ram_len + RTC_TRAILER];
@@ -705,7 +756,8 @@ impl Mbc3 {
 /// Starts "unmapped": the last 32 KiB of the ROM (the menu) sits at $0000-$7FFF. The menu writes
 /// the game-select bits and the masks, then sets the Mapping Enable bit, after which the chip
 /// acts as an MBC1 over the selected game and ignores the extra bits. Multiplex wiring is
-/// included.
+/// included. A set mask bit locks that bit of the bank register: it belongs to the choice of
+/// game.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Mmm01 {
     pub banks: usize,
@@ -740,30 +792,21 @@ impl Mmm01 {
         if !self.mapped {
             return (self.banks - 2 + usize::from(upper)) % self.banks;
         }
-        let (mid, low);
-        if self.multiplex {
-            let mut m = if upper || self.mode != 0 {
+        let mid = if self.multiplex {
+            if upper || self.mode != 0 {
                 self.ram_low
             } else {
-                self.ram_low & !self.ram_mask & 3
-            };
-            if !upper && self.mode == 0 {
-                m = self.ram_low & !self.ram_mask & 3;
+                self.ram_low & self.ram_mask
             }
-            mid = m;
-            low = if upper {
-                self.bank_low()
-            } else {
-                self.rom_low & !self.rom_mask_bits & 0x1F
-            };
         } else {
-            mid = self.rom_mid;
-            low = if upper {
-                self.bank_low()
-            } else {
-                self.rom_low & !self.rom_mask_bits & 0x1F
-            };
-        }
+            self.rom_mid
+        };
+        // $0000-$3FFF keeps only the masked bits, the ones that choose the game: its bank 0
+        let low = if upper {
+            self.bank_low()
+        } else {
+            self.rom_low & self.rom_mask_bits
+        };
         ((self.rom_high << 7) | (mid << 5) | low) % self.banks
     }
 
@@ -774,7 +817,7 @@ impl Mmm01 {
             let low = if self.mode != 0 {
                 self.ram_low
             } else {
-                self.ram_low & !self.ram_mask & 3
+                self.ram_low & self.ram_mask // mode 0: the game's bank 0
             };
             (self.ram_high << 2) | low
         };

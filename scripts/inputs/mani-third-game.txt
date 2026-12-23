@@ -1,0 +1,17 @@
+# a Mani 4 in 1 menu (from the real boot ROM it shows by slice 460): down twice, A; then the game's own keys
+500 down
+506 -
+540 down
+546 -
+580 a
+586 -
+1200 start
+1206 -
+1370 start
+1376 -
+1680 start
+1686 -
+1700 a
+1706 -
+2000 right
+2060 -

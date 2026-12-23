@@ -71,13 +71,38 @@ fn sameboy_open() -> PathBuf {
     reference_root().join("reference/src/SameBoy/build/bin/BootROMs/dmg_boot.bin")
 }
 
+fn is_zip(path: &Path) -> bool {
+    path.extension()
+        .map(|e| e.eq_ignore_ascii_case("zip"))
+        .unwrap_or(false)
+}
+
+/// The image: a raw file, or the first `.gb`/`.gbc` in a zip, else its first member
+/// (gameboy-python `frontend.py` `read_rom`).
+pub fn read_rom(path: &Path) -> std::io::Result<Vec<u8>> {
+    if !is_zip(path) {
+        return std::fs::read(path);
+    }
+    let file = std::fs::File::open(path)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(std::io::Error::other)?;
+    let mut chosen = 0; // in an empty zip there is no member 0: an error
+    for i in 0..archive.len() {
+        let name = archive.by_index_raw(i).map_err(std::io::Error::other)?;
+        let name = name.name().to_ascii_lowercase();
+        if name.ends_with(".gb") || name.ends_with(".gbc") {
+            chosen = i;
+            break;
+        }
+    }
+    let mut member = archive.by_index(chosen).map_err(std::io::Error::other)?;
+    let mut out = Vec::new();
+    member.read_to_end(&mut out)?;
+    Ok(out)
+}
+
 /// The first member of a zip, or the file itself.
 pub fn read_image(path: &Path) -> std::io::Result<Vec<u8>> {
-    let is_zip = path
-        .extension()
-        .map(|e| e.eq_ignore_ascii_case("zip"))
-        .unwrap_or(false);
-    if is_zip {
+    if is_zip(path) {
         let file = std::fs::File::open(path)?;
         let mut archive = zip::ZipArchive::new(file).map_err(std::io::Error::other)?;
         let mut member = archive.by_index(0).map_err(std::io::Error::other)?;

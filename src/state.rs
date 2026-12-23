@@ -13,6 +13,9 @@
 //! `GBRUST05` since gb-apu-rust's state gained the AGB wave banks (`agb_wave`, the clean-room AGB
 //! row; its old `wave_digits` field went): a `GBRUST04` state's APU no longer decodes, and is refused
 //! by its header rather than by bincode failing on the field.
+//! `GBRUST06` since the HuC1 and the HuC3 are in the state (`cartridge/huc.rs`) and an MMM01's
+//! `rom_mask_bits` holds the mask in bits 0-4 (it was in bits 1-5): a `GBRUST05` state would
+//! decode and map the wrong bank, and is refused.
 //! `capture_board_state` is here too.
 
 use serde::{Deserialize, Serialize};
@@ -20,7 +23,7 @@ use sm83::CpuState;
 
 use crate::board::{GameBoy, Hw};
 
-const MAGIC: &[u8; 8] = b"GBRUST05";
+const MAGIC: &[u8; 8] = b"GBRUST06";
 
 #[derive(Serialize, Deserialize)]
 struct Cpu {
@@ -98,7 +101,10 @@ impl GameBoy {
         }
         let (cpu, mut hw): (Cpu, Hw) =
             bincode::deserialize(&data[8..]).map_err(|e| e.to_string())?;
-        if hw.cgb != self.hw.cgb || hw.cartridge.ram.len() != self.hw.cartridge.ram.len() {
+        // another chip's state is refused, as the reference's chips refuse it by its length
+        let (new, own) = (&hw.cartridge, &self.hw.cartridge);
+        let same_chip = std::mem::discriminant(&new.mapper) == std::mem::discriminant(&own.mapper);
+        if hw.cgb != self.hw.cgb || new.ram.len() != own.ram.len() || !same_chip {
             return Err("the state is from another machine or cartridge".into());
         }
         let old = &mut self.hw;

@@ -14,6 +14,13 @@ cart/mbc5/pokemon-yellow	1800	$NOINTRO/Nintendo - Game Boy/Pokemon - Yellow Vers
 cart/mbc5+rumble/10-pin-bowling	1200	$NOINTRO/Nintendo - Game Boy Color/10-Pin Bowling (USA) (Rumble Version).zip	--machine cgb --input $INPUTS/poke.txt
 cart/mmm01/momotarou-collection	1800	$NOINTRO/Nintendo - Game Boy/Momotarou Collection (Japan) (SGB Enhanced).zip	--input $INPUTS/poke.txt
 cart/mmm01/momotarou-collection-2	1800	$NOINTRO/Nintendo - Game Boy/Momotarou Collection 2 (Japan) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+cart/mmm01/taito-variety-pack	1800	$NOINTRO/Nintendo - Game Boy/Taito Variety Pack (Japan).zip	--input $INPUTS/poke.txt
+cart/mani/r-type-ii-third-game	2100	$NOINTRO/Nintendo - Game Boy/Mani 4 in 1 - R-Type II + Saigo no Nindou + Ganso!! Yancha Maru + Shisenshou - Match-Mania (China) (Ja).zip	--boot real --input $INPUTS/mani-third-game.txt
+cart/mani/bubble-bobble-first-game	1500	$NOINTRO/Nintendo - Game Boy/Mani 4 in 1 - Bubble Bobble + Elevator Action + Chase H.Q. + Sagaia (China) (En).zip	--input $INPUTS/poke.txt
+cart/huc1/pocket-bomberman	1800	$NOINTRO/Nintendo - Game Boy/Pocket Bomberman (Japan) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+cart/huc1/pokemon-card-gb-cgb	1800	$NOINTRO/Nintendo - Game Boy Color/Pokemon Card GB (Japan) (SGB Enhanced) (GB Compatible).zip	--machine cgb --input $INPUTS/poke.txt
+cart/huc3/robopon-sun-cgb	2400	$NOINTRO/Nintendo - Game Boy Color/Robopon - Sun Version (USA) (SGB Enhanced) (GB Compatible).zip	--machine cgb --input $INPUTS/poke.txt
+cart/huc3/pocket-family-gb	2400	$NOINTRO/Nintendo - Game Boy/Pocket Family GB (Japan) (SGB Enhanced).zip	--input $INPUTS/poke.txt
 rtc3test/basic	900	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-basic.txt
 rtc3test/range	700	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-range.txt
 rtc3test/sub-second	1800	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-subsecond.txt

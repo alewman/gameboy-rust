@@ -6,7 +6,9 @@
 
 Classes: plain ROM, ROM+RAM, MBC1, MBC1+RAM+battery, MBC1M multicart (8 Mbit, logo again at
 $40104), MBC2, MBC3, MBC3+RAM+battery, MBC3+timer (RTC), MBC30 (MBC3 with more than 32 KiB RAM),
-MBC5, MBC5+RAM+battery, MBC5+rumble, MMM01 (a header with the logo in the last 32 KiB). Prints
+MBC5, MBC5+RAM+battery, MBC5+rumble, MMM01 (a header with the logo in the last 32 KiB; `mani` when
+that header says $11 and the first one MBC1), HuC1, HuC3 (the board also asks both, and a Mani
+menu, for a good header checksum). Prints
 `class<TAB>path` for the first (sorted) dump of each class, preferring USA/World/Europe releases.
 """
 
@@ -28,6 +30,10 @@ def classify(rom: bytes) -> list[str]:
     if len(rom) >= 0x8000 and rom[len(rom) - 0x8000 + 0x104 : len(rom) - 0x8000 + 0x114] == LOGO:
         if rom[len(rom) - 0x8000 + 0x147] in (0x0B, 0x0C, 0x0D):
             out.append("mmm01")
+        if rom[len(rom) - 0x8000 + 0x147] == 0x11 and t in (1, 2, 3):
+            out.append("mani")
+    if t in (0xFE, 0xFF):
+        out.append("huc3" if t == 0xFE else "huc1")
     if t == 0x00:
         out.append("rom")
     if t in (0x08, 0x09):

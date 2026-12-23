@@ -11,6 +11,8 @@ pub enum Board {
     Mmm01,
     Mbc3,
     Mbc5,
+    Huc1,
+    Huc3,
     Unknown,
 }
 
@@ -23,6 +25,8 @@ impl Board {
             Board::Mmm01 => "mmm01",
             Board::Mbc3 => "mbc3",
             Board::Mbc5 => "mbc5",
+            Board::Huc1 => "huc1",
+            Board::Huc3 => "huc3",
             Board::Unknown => "unknown",
         }
     }
@@ -54,6 +58,8 @@ pub fn cartridge_type(code: u8) -> Option<(Board, bool, bool, bool, bool)> {
         0x1C => (Mbc5, false, false, false, true),
         0x1D => (Mbc5, true, false, false, true),
         0x1E => (Mbc5, true, true, false, true),
+        0xFE => (Huc3, true, true, true, false),
+        0xFF => (Huc1, true, true, false, false),
         _ => return None,
     })
 }

@@ -4,12 +4,12 @@
 //!     gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N]
 //!                 [--protocol mooneye|blargg-serial|blargg-ram|microtest] [--max-frames N]
 //!
-//! Prints the serial text (or the protocol's text) and a summary line on stderr; exits 0 on a
-//! protocol pass.
+//! The ROM is a raw image or a zip holding one. Prints the serial text (or the protocol's text)
+//! and a summary line on stderr; exits 0 on a protocol pass.
 
 use std::path::{Path, PathBuf};
 
-use gameboy_rust::boot::{find_boot_rom, read_image};
+use gameboy_rust::boot::{find_boot_rom, read_image, read_rom};
 use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial, run_microtest, run_mooneye};
 use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
 
@@ -62,7 +62,10 @@ fn main() {
             format!("boot ROM {path}"),
         ),
     };
-    let data = read_image(&rom).expect("ROM");
+    let data = read_rom(&rom).unwrap_or_else(|error| {
+        eprintln!("{USAGE}\n\nerror: no image in {}: {error}", rom.display());
+        std::process::exit(2);
+    });
     let cart = load_cartridge(&data, Clock::Wall).expect("cartridge");
     eprintln!(
         "[{:?}, {}; {}]",
