@@ -62,5 +62,5 @@ SameBoy's 14-bit noise counter (OBSERVED). gameboy-python found it on 2026-12-02
 page by page"); gb-apu-python recorded it on 2026-12-22 as **needs new evidence** (its
 `docs/provenance.md`, "Author respect"). So the counts above become 7 inherited items, 5
 facts, 4 backed and 1 needing new evidence upstream; nothing in this repository changes until
-the reference does. The path that begins `/data/backup/` above names a folder on the machine
-the work was done on, outside this repository; it was left as written.
+the reference does. The backup-folder path above names a folder on the machine the work was
+done on, outside this repository; it was left as written.
