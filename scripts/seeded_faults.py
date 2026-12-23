@@ -125,6 +125,7 @@ def main() -> int:
     run(["git", "-C", str(TREE), "checkout", "--detach", run(["git", "-C", str(ROOT), "rev-parse", "HEAD"]).stdout.strip()], check=True)
     caught = 0
     tried = 0
+    unjudged = []  # a fault whose text has moved, or that does not build, fails the run
     for name, file, old, new in FAULTS:
         if args.only and args.only not in name:
             continue
@@ -132,7 +133,8 @@ def main() -> int:
         run(["git", "-C", str(TREE), "checkout", "--", "."], check=True)
         text = path.read_text()
         if text.count(old) != 1:
-            print(f"{name}: SKIPPED (the old text occurs {text.count(old)} times)")
+            print(f"{name}: NOT JUDGED (the old text occurs {text.count(old)} times)", flush=True)
+            unjudged.append(name)
             continue
         path.write_text(text.replace(old, new))
         cargo = TREE / "Cargo.toml"  # the path dependencies, from the worktree's place
@@ -140,7 +142,8 @@ def main() -> int:
         build = run(["cargo", "build", "--release", "-q", "--bin", "gameboy-trace",
                      "--manifest-path", str(TREE / "Cargo.toml"), "--target-dir", str(TARGET)])
         if build.returncode:
-            print(f"{name}: BUILD FAILED {build.stderr[-300:]}")
+            print(f"{name}: NOT JUDGED, BUILD FAILED {build.stderr[-300:]}", flush=True)
+            unjudged.append(name)
             continue
         tried += 1
         found = []
@@ -163,8 +166,9 @@ def main() -> int:
         caught += bool(found)
         print(f"{name}: {'CAUGHT' if found else 'MISSED'} ({len(found)} cases{': ' + ', '.join(found[:3]) if found else ''})", flush=True)
     run(["git", "-C", str(TREE), "checkout", "--", "."])
-    print(f"{caught} of {tried} faults caught")
-    return 0 if caught == tried else 1
+    print(f"{caught} of {tried} faults caught"
+          + (f"; FAIL, {len(unjudged)} not judged: {', '.join(unjudged)}" if unjudged else ""))
+    return 0 if caught == tried and not unjudged else 1
 
 
 if __name__ == "__main__":
