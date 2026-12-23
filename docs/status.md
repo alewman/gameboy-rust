@@ -1,6 +1,48 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## HuC1, HuC3, Mani's menus and the MMM01 (2026-12-23)
+
+**The reference is gameboy-python `9e224b9`**, whose code is `228975f`'s. Carried from it, line by
+line: `cartridge/huc.py` (`src/cartridge/huc.rs`), the header checksum asked of a HuC1 or HuC3,
+type $11 in the last 32 KiB's header beside an MBC1 as an MMM01, the MMM01's masks, lower bank and
+RAM bank in mode 0, the clock caught up before a save, the HuC3's 140 bytes after the RAM, and the
+command line's reading of a zip. The evidence for each rule is in the reference's
+`docs/cartridge.md`; none of it was measured, there or here.
+
+**Nothing else waits between `b298d24` and `9e224b9`.** The 12 commits change, beside documents,
+only `cartridge/`, `__main__.py` and `frontend.py` (the zip, the clock before a save), a docstring
+in `scripts/compat_sweep.py`, one file mode in `scripts/fetch_references.py`, and tests. No file of
+the board, the PPU, the DMA, the timer, the machines or the sound changed. Still not carried, from
+before: the Mega Duck row (`b7bca77`).
+
+**Different from the reference, on purpose.** `save_ram(t)` and `load_ram(data, t)` take the board's
+time, so `save_ram` does the reference's `tick_to` itself. The chips are variants of the `Mapper`
+enum and not classes. The save state is this board's own: its header is `GBRUST06`, because the
+chips are in it and because an older state's MMM01 mask would decode and map the wrong banks; a
+state with an older header, or of another cartridge chip, is refused.
+
+`scripts/ladder.sh` runs the rungs below in order and stops at the first that fails (`SMOKE=1`:
+only the HuC, Mani and MMM01 cases; `FAULTS=1`: the seeded faults as well). At `4faa597`:
+
+| Check | Count |
+| --- | --- |
+| `cargo test --release` | 73 pass: 46 in `tests/huc.rs` (the reference's 43 and three of the state's own), 22 SGB, 3 board, 2 command line. One more since, for a fault that got through |
+| Lockstep, plain and with `--save-at-half` | every case identical: cases 36, rung 3 229, rung 5 28, rung 6 64, oamdma 418, SGB 18, rung 7 with `--audio` 119 |
+| ... of them the new ones in `cases-rung5.tsv` | HuC1 2, HuC3 2, a Mani menu with its first and with its third game chosen, Taito Variety Pack (MMM01). Momotarou Collection 2 (MMM01) was there already, and its trace changed with the correction. The first Momotarou Collection, filed under `mmm01` too, is dumped as an MBC1. All of these reach a chosen game (seen on the picture) |
+| Gambatte | 1,695 of 1,784 and 2,892 of 3,221, both pass lists exact; audio, the reference's list exactly |
+| Mealybug and the pictures | DMG 24 of 24, CGB-D 20 of 21, CGB C 25 of 28, the rest exact |
+| Rung 4 | 1,360 jobs, 0 differ |
+| Seeded faults, `chip:` (judged by `tests/huc.rs`) | 85 of 85 caught at `ae14e64`. The first run, at `4faa597`, missed four: a HuC1 infrared write that also reached the RAM (the reference's own test cannot see it: it ends by writing the 0 it looks for) and three fields left out of the state (the test read both sides through serde) |
+| Seeded faults, the older ones | The three `cart:` ones over the five tables: 2 caught, 1 missed as before (MBC5's ROM bank bit 8). The other 26 were not rerun here: no file they change has changed since `e7c3d44` |
+
+The reference's traces are the ones kept for `b298d24`, except the MMM01s' and the new cases',
+made at `9e224b9`. Its rung 4 and Gambatte audio results are still those of 2026-11-26 (`3d1d93e`).
+
+A scratch comparison outside the repository sent the same random reads, writes, saves and power-ons
+to the reference's classes and to this crate: a million operations on each of nine images (HuC1,
+HuC3, MMM01, a Mani menu; with and without RAM), through 49 state files each, 0 answers differ.
+
 ## Checked 2026-12-22 (documentation pass, at `20c9b27`)
 
 - `cargo test --release`: 25 tests pass (3 in `tests/board.rs`, 22 in `tests/sgb.rs`; one
@@ -25,7 +67,7 @@
 - Downstream: gameboy-rust-fast forks this repository and merges from it.
 - Branches: `main`; `author-respect` and `author-respect-carry` (both merged, kept);
   `docs-2026-12-22`.
-- There is no `scripts/ladder.sh` here: the gate is `scripts/lockstep.py` over the case tables,
+- There was no `scripts/ladder.sh` here on that day: the gate is `scripts/lockstep.py` over the case tables,
   the suite scripts and `scripts/seeded_faults.py` (commands under "Rungs" and "The gate").
 - Since 2026-12-23 `gameboy --help` prints the usage and exits 0, and a call without a ROM
   prints it on stderr and exits 2 (`tests/cli.rs`, two tests, so the suite is now 27); both used
@@ -100,7 +142,7 @@ reference's `scripts/fetch_references.py` puts in its `tests/test_roms/`; the ca
 and No-Intro dumps from `$NO_INTRO_DIR`: set `GBTR`, `MTS` and `NOINTRO` to move them.
 
 ```sh
-git clone ../gameboy-python external/gameboy-python && git -C external/gameboy-python checkout 3d1d93e  # pin-4 (030d3a7: the tree of ac01aff, pin-3 + the SGB border fade) + author respect (quickboot removed)
+git clone ../gameboy-python external/gameboy-python && git -C external/gameboy-python checkout 9e224b9
 pypy3 -m venv external/venv
 external/venv/bin/pip install \
     "git+https://github.com/alewman/sm83-python@1f312fa3c9e60c2fc43d7044ddf2a95219d0d36b" \
@@ -269,10 +311,11 @@ gate). Rung 7 above covers the audio itself. `gb_apu::APU` is not `Clone`, so `H
 `GameBoy::save_state()` / `load_state()` carry the CPU (`CpuState`) and all of `Hw`, the APU
 included (gb-apu-rust's `serde` feature, 2026-11-13), except the cartridge ROM/header, the boot
 ROM and the machine row, which come from the console the state is loaded into. The header is
-`GBRUST05` (`src/state.rs`): `GBRUST02` when the APU came in (2026-11-13; `GBRUST01` states had
+`GBRUST06` (`src/state.rs`): `GBRUST02` when the APU came in (2026-11-13; `GBRUST01` states had
 no APU), `GBRUST03` with the Super Game Boy and the PPU's `taps` flag, `GBRUST04` with the SGB
-border fade, `GBRUST05` since gb-apu-rust's state gained the AGB wave banks (`cecd8ff`); a state
-with an older header is refused. The gate's round trip
+border fade, `GBRUST05` since gb-apu-rust's state gained the AGB wave banks (`cecd8ff`),
+`GBRUST06` with the HuC1 and HuC3 and the MMM01's corrected mask (2026-12-23); a state with an
+older header, or of another cartridge chip than the console's, is refused. The gate's round trip
 (`--save-at-half`: save before the middle slice, load into a new console, go on there) is
 identical to the reference's uninterrupted trace on every table: cases 36, rung 3 229, rung 5
 21, rung 6 48, oamdma 418, rung 7 with `--audio` 119 (871 of 871, sample CRCs included).

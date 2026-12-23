@@ -28,11 +28,11 @@ gameboy-python, which has the explanations and the evidence.
 chip revisions (`dmg-0`, `dmg-a`, `dmg`, `dmg-c`), the Pocket (`mgb`), the Super Game Boy's
 handheld half (`sgb`, `sgb2`) with a high-level version of its border and colours, the Color in
 two revisions (`cgb`, `cgb-c`); cartridges ROM-only, MBC1 and its multicarts, MBC2, MBC3 with
-its clock, MBC30, MBC5 and MMM01; sound. One thing the reference does not have: save states
+its clock, MBC30, MBC5, MMM01 (with Mani's 4 in 1 menus), HuC1 and HuC3 with its clock; sound. One thing the reference does not have: save states
 that load into a fresh console and continue identically.
 
 **Not here.** A window, a sound output or a gamepad. The reference's Mega Duck row (added
-there on 2026-12-02) has not been carried here. The rarer cartridge types, the printer and a
+there on 2026-12-02) has not been carried here. The rarer cartridge types (MBC6, MBC7, TAMA5, the camera), the printer and a
 second console on the link cable are in neither. No boot ROM, game or other Nintendo material
 is included: you supply your own. The crate is version 0.1.0, not on crates.io.
 
@@ -94,19 +94,18 @@ do not show that either matches the console.
 
 | Rung | What runs | Passing shows |
 | --- | --- | --- |
-| 2, 5, 6 | Test programs and games on both boards, compared once a frame: processor state, time, a checksum of every bus cycle and of the picture; every cartridge type; every machine row | 36, 21 and 64 cases identical |
+| 2, 5, 6 | Test programs and games on both boards, compared once a frame: processor state, time, a checksum of every bus cycle and of the picture; every cartridge type; every machine row | 36, 28 and 64 cases identical |
 | 3 | The picture suites (Mealybug Tearoom, the acid tests, Gambatte's 5,005 hardware verdicts) with the reference's rules | 229 cases identical; the same pass lists as the reference (1,695 and 2,892), the same pixels where it misses |
 | 4 | Mooneye, blargg, SameSuite, AGE, GBMicrotest and the GB Emulator Shootout list as 1,360 jobs | every result field equal to the reference's |
 | 7 | Sound: a checksum of each frame's samples, on both boards | 119 cases identical |
 | SGB | The Super Game Boy's picture and state each frame, eight games | 18 cases identical |
 | saves | Every case again, saved half way and loaded into a new console | identical to the reference's uninterrupted run |
-| faults | One-line faults put into this code on purpose, one at a time | 17 of 18 caught, 6 of 7 for the Super Game Boy, 4 of 4 for its start-up state |
+| faults | One-line faults put into this code on purpose, one at a time | 17 of 18 caught, 6 of 7 for the Super Game Boy, 4 of 4 for its start-up state, 85 of 85 in the HuC1, HuC3, Mani and MMM01 rules (by the unit tests of `tests/huc.rs`) |
 
-The side-by-side rungs were last run on 2026-12-09 at `5ad80b3` against gameboy-python
-`b298d24`; rung 4 was last run on 2026-12-02 against the reference's results of 2026-11-26
-(gameboy-python `3d1d93e`) and not since. Nothing in `src/`, `tests/` or `scripts/` has changed
-since `e7c3d44` (2026-12-09), and `cargo test --release` (25 tests) was rerun at `20c9b27` on
-2026-12-22. [docs/status.md](docs/status.md) has every command, count, commit and date.
+`scripts/ladder.sh` runs them all in order. It last passed on 2026-12-23 at `4faa597`, against
+gameboy-python `9e224b9`; for rung 4 and Gambatte's sound tests the reference's own results are
+those of 2026-11-26 (gameboy-python `3d1d93e`). The HuC1 and HuC3 rules rest on documents: no
+test program checked on either chip is known. [docs/status.md](docs/status.md) has every command, count, commit and date.
 
 `cargo test --release` needs no ROMs. The side-by-side rungs (`scripts/lockstep.py`; setup in
 docs/status.md) need a clone of the reference with its own Python, the fetched test programs
@@ -122,7 +121,7 @@ transcribes it line by line and must match it on every bus cycle; the fast one
 is not fixed here: it is reported to gameboy-python with a way to reproduce it, fixed there,
 and carried down (a Super Game Boy start-up bug found by this transcription went that way). It
 is built on separate cores, each with its own versions. This crate follows gameboy-python
-commit `b298d24`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
+commit `9e224b9`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
 out beside it.
 
 ## More to read

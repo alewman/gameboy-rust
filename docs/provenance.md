@@ -64,3 +64,9 @@ page by page"); gb-apu-python recorded it on 2026-12-22 as **needs new evidence*
 facts, 4 backed and 1 needing new evidence upstream; nothing in this repository changes until
 the reference does. The backup-folder path above names a folder on the machine the work was
 done on, outside this repository; it was left as written.
+
+**HuC1, HuC3 and Mani's menus (2026-12-23).** `src/cartridge/huc.rs`, the Mani and checksum rules
+and the MMM01 correction are transcribed from gameboy-python `228975f` and nothing else. Its
+sources are facts from documents (Pan Docs' `HuC1.md`, `HuC3.md`, `MMM01.md`, `M161.md` and the two
+pages they cite; its `docs/provenance.md` and `docs/cartridge.md` have the list and the evidence
+tag of each rule). No emulator's source was opened for the transcription.
