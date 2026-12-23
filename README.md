@@ -1,117 +1,150 @@
+<!-- SPDX-License-Identifier: MIT -->
 # gameboy-rust
 
 > **Lineage:** gameboy-python → **gameboy-rust** → gameboy-rust-fast → play-gb · cores:
 > sm83-rust, gb-apu-rust · fixes start in gameboy-python and flow down by merges ·
 > [family charter](https://github.com/alewman/emulator-lineage/blob/main/docs/charter.md)
 
-A Rust Game Boy (DMG and CGB) board transcribed from
-[gameboy-python](https://github.com/alewman/gameboy-python), whose reference is now tag
-`gameboy-rust-pin-4` (`030d3a7`), and proven equivalent to it in lockstep: every CPU bus M-cycle (address, value,
-direction, board time) and every finished picture, slice by slice. The CPU is
-[sm83-rust](https://github.com/alewman/sm83-rust) (crate `sm83`), the sound
-[gb-apu-rust](https://github.com/alewman/gb-apu-rust) (crate `gb_apu`); both are path
-dependencies, so check them out beside this one.
+[![CI](https://github.com/alewman/gameboy-rust/actions/workflows/ci.yml/badge.svg)](https://github.com/alewman/gameboy-rust/actions/workflows/ci.yml)
 
-Each `src/*.rs` file is the transcription of one `gameboy_python` module (`board`, `ppu`,
-`pixels`, `dma`, `timer`, `joypad`, `serial`, `machines`, `cartridge`, `boot`, `testrom`, and
-`sgb`, the high-level Super Game Boy from gameboy-python at `gameboy-rust-pin-4`), with
-the same names, the same order of work inside an M-cycle and the hardware comments carried over;
-where Rust forced a difference, the module header says so. It is a reference board: correct,
-not fast, and there is no window yet.
+Nintendo's Game Boy (1989) and Game Boy Color (1998) are handheld consoles built around one
+chip that holds an 8-bit processor, a picture generator, four sound voices, a timer and a
+serial port, with extra memory-switching hardware in each cartridge. This repository is those
+consoles in Rust, transcribed module by module from
+[gameboy-python](https://github.com/alewman/gameboy-python), the readable Python reference
+where their behaviour is defined. It is checked to do exactly what the Python does: every
+access the processor makes to its bus, at the same moment, and every finished picture. The
+processor is [sm83-rust](https://github.com/alewman/sm83-rust), the sound
+[gb-apu-rust](https://github.com/alewman/gb-apu-rust).
 
-## Build and run
+**Choose this repository** to run or study a Game Boy in Rust with the reference's behaviour,
+from the command line or as a library. There is no window here: the family's faster fork
+(gameboy-rust-fast) and its web player build on this one. To learn how the console works, read
+gameboy-python, which has the explanations and the evidence.
 
-```sh
+## What works, and what does not
+
+**Works.** Everything the reference's Game Boy and Game Boy Color have: the original in four
+chip revisions (`dmg-0`, `dmg-a`, `dmg`, `dmg-c`), the Pocket (`mgb`), the Super Game Boy's
+handheld half (`sgb`, `sgb2`) with a high-level version of its border and colours, the Color in
+two revisions (`cgb`, `cgb-c`); cartridges ROM-only, MBC1 and its multicarts, MBC2, MBC3 with
+its clock, MBC30, MBC5 and MMM01; sound. One thing the reference does not have: save states
+that load into a fresh console and continue identically.
+
+**Not here.** A window, a sound output or a gamepad. The reference's Mega Duck row (added
+there on 2026-12-02) has not been carried here. The rarer cartridge types, the printer and a
+second console on the link cable are in neither. No boot ROM, game or other Nintendo material
+is included: you supply your own. The crate is version 0.1.0, not on crates.io.
+
+**Not known.** This repository adds no evidence about the real console. Every check below
+compares it with gameboy-python or runs the same test programs with the same rules, so it is
+as right as the reference and no more; the reference's README says what that rests on and
+what nothing decides (no measurement of its own; no model of the chip below the test programs,
+since the gate-level models built on furrtek's schematics are set aside out of respect for his
+wishes; games judged against another emulator). Two faults put in on purpose go unnoticed by
+the checks (a cartridge bank bit above 4 MB, one Super Game Boy palette edge), so mistakes of
+those two kinds would not be caught.
+
+## A short example
+
+Clone the two cores beside this repository (they are path dependencies), then build:
+
+```console
 git clone https://github.com/alewman/sm83-rust
 git clone https://github.com/alewman/gb-apu-rust
-git clone https://github.com/alewman/gameboy-rust
-cd gameboy-rust
-cargo test --release                      # ROM-free board tests, save-state round trip
+git clone https://github.com/alewman/gameboy-rust && cd gameboy-rust
 cargo build --release
+target/release/gameboy rom.gb --frames 600                  # run headless, print the serial text
 target/release/gameboy cpu_instrs.gb --protocol blargg-serial --max-frames 4000
-target/release/gameboy game.gb --machine cgb --boot real --frames 600
+target/release/gameboy-sgb game.gb --frames 900 --png out.png   # with the Super Game Boy picture
 ```
 
-`gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N] [--protocol
-mooneye|blargg-serial|blargg-ram|microtest] [--max-frames N]` runs a ROM headless and prints the
-serial or protocol text. Machine keys are the rows of `src/machines.rs`: `dmg` (= `dmg-b`),
-`dmg-0`, `dmg-a`, `dmg-c`, `mgb`, `sgb`, `sgb2`, `cgb`. Boot ROMs are bring-your-own: `--boot PATH` or `GAMEBOY_BOOT_ROM`, then
-a No-Intro `[BIOS]` set under `GAMEBOY_NOINTRO_DIR` (checked by SHA-256); `--boot skip` (the
-default) starts from the boot ROM's hand-off state. Nothing is copied into this repository.
+As a library (`gameboy-rust = { path = "../gameboy-rust" }` in another crate beside it):
 
-The other binaries are the judges' tools: `gameboy-trace` (the board side of the lockstep gate),
-`gameboy-suite` (Gambatte, Mealybug and picture suites with the reference's rules) and
-`gameboy-jobs` (rung 4's suite jobs); and `gameboy-sgb`, which runs a game with the Super Game
-Boy attached and writes its 256 x 224 picture (border and colourised Game Boy screen) as PNG:
+```rust
+use gameboy_rust::{load_cartridge, Clock, GameBoy, DMG_B};
 
-```sh
-target/release/gameboy-sgb game.gb --frames 900 --png out.png [--machine sgb2] \
-    [--boot skip|mame|PATH] [--every 60 --out-dir pictures/]
+fn main() {
+    let path = std::env::args().nth(1).expect("usage: example ROM.gb");
+    let rom = std::fs::read(path).expect("ROM"); // a game or test program you supply
+    let cartridge = load_cartridge(&rom, Clock::Wall).expect("cartridge");
+    let mut gb = GameBoy::new(cartridge, DMG_B, None).expect("board"); // None: no boot ROM
+    for _ in 0..60 {
+        gb.run_frames(1, 50_000_000); // one picture; the second number caps the instructions
+    }
+    assert_eq!(gb.hw.ppu.frames, 60);
+    assert_eq!(gb.hw.ppu.frame.len(), 160 * 144); // the last finished picture
+    let state = gb.save_state(); // the whole console except the cartridge ROM
+    gb.run_frames(1, 50_000_000);
+    gb.load_state(&state).expect("state");
+    assert_eq!(gb.hw.ppu.frames, 60); // back where the state was taken
+}
 ```
 
-**Super Game Boy.** `GameBoy::attach_sgb(palette)` on the `sgb`/`sgb2` rows attaches
-`sgb::SuperGameBoy` (the ICD2 packet receiver and multiplayer lines, and a high-level version of
-the SGB's SNES program: palettes, attribute maps, VRAM transfers, the border and the BIOS's
-border fade). The board owns it (`hw.sgb`), it is in save states, and host input goes to
-`sgb_set_pressed`. `GameBoy::sgb_render()` gives SNES BGR555 words, `sgb::rgb_bytes` 8-bit RGB. The SGB BIOS's own artwork (default border,
-built-in palettes) is Nintendo's and not reproduced; see gameboy-python's docs/sgb.md.
+Boot ROMs are yours to supply: `--boot PATH`, the `GAMEBOY_BOOT_ROM` variable, or a No-Intro
+`[BIOS]` set under `GAMEBOY_NOINTRO_DIR` (checked by SHA-256); without one the console starts
+in the state the boot ROM leaves. It is a reference board, not a fast one: 600 pictures of a
+test program took 2.2 s on one core of a shared Linux machine (2026-12-22). Rust 1.85 or newer.
 
-## Status
+## How it is tested, and what each test proves
 
-Every rung passes (all rerun on 2026-12-02 at `80f680e` after gb-apu-rust's clean-room AGB row,
-with the same counts; first measured 2026-11-12; the last rung and the seeded faults at `8887cea`; the
-Super Game Boy row on 2026-11-13 against gameboy-python `ac01aff`: `gameboy-rust-pin-3`,
-`c5e9568`, plus the border fade). Exact
-numbers and commands are in [docs/status.md](docs/status.md). No case was found where
-gameboy-python looks wrong.
+The checks are numbered "rungs", each a script run against gameboy-python, the Python
+reference, side by side. They show that this crate is the reference in another language. They
+do not show that either matches the console.
 
-**History reset (2026-11-19).** This repository's history and gameboy-python's were each
-reset to a single commit, because earlier commits held code derived from Gambatte (GPL-2.0)
-that the 2026-11-12 clean-up replaced. Neither tree changed: this repository's first commit has
-the tree of its old main `40b9d3b`, and gameboy-python's `030d3a7` (tag `gameboy-rust-pin-4`)
-the tree of its old master `ac01aff`, the reference every result here was measured against
-last. Hashes in the docs written before then (this repository's `8887cea`, `e31d681`,
-`f7a9b78`, and gameboy-python's `efdde44`, `47a97e6`, `c5e9568`, `ac01aff`, tags
-`gameboy-rust-pin-1` to `-3`) refer to the removed histories.
-
-| Rung | What | Result |
+| Rung | What runs | Passing shows |
 | --- | --- | --- |
-| 1 | Skeleton: blargg `cpu_instrs` natively | 01-11 and the combined ROM pass |
-| 2 | Lockstep gate (`scripts/lockstep.py`, `scripts/cases.tsv`): test ROMs from the real boot ROMs and commercial dumps, DMG and CGB | 36 of 36 identical |
-| 3 | PPU: Mealybug Tearoom, acid tests, Gambatte hardware tests | Mealybug DMG 24/24, CGB-D as the reference (20 exact, the 21st off by the same 15 pixels), CPU CGB C 24 of 27 as the reference (on the `cgb-c` row); dmg-acid2, cgb-acid2, cgb-acid-hell exact; Gambatte DMG 1,695 and CGB-04c 2,892 on `cgb-c` (skip-boot), the reference's pass lists exactly; 229 of 229 gate cases, and 418 of 418 Gambatte oamdma ROMs on `cgb-c` |
-| 4 | Mooneye, blargg, SameSuite, AGE, GBMicrotest, GB Emulator Shootout | 1,360 suite jobs, every result field identical to the reference's (Shootout 257 PASS) |
-| 5 | Every cartridge class under the gate (ROM, MBC1/1M/2/3/30/5, MMM01, MBC3 clock) | 21 of 21 identical |
-| 6 | Every machine row; save states | 48 of 48 identical (incl. the CPU CGB C row); save/load round trip identical on every gate case, audio included (871 of 871) |
-| 7 | gb-apu-rust in the gate: APU reads and writes in every comparison, a CRC of each slice's samples | 119 of 119 identical; Gambatte audio 82 of 87, as the reference |
-| faults | 18 one-line faults seeded across PPU, pixels, DMA, timer, cartridge, serial | 17 caught; missed: MBC5 ROM bank bit 8 (no case reads banks 256 and up) |
-| SGB | The HLE Super Game Boy (`src/sgb.rs`) under the gate: a CRC of its 256 x 224 picture and of its state in every slice (`--sgb`, `scripts/cases-sgb.tsv`): the eight SGB games the reference validated against the real BIOS, from the SGB boot ROM, plus SGB2, all eight from skip-boot and a save inside a border fade; the fade itself fits the real BIOS's measured palette writes (gameboy-python docs/validation.md "Super Game Boy, the border fade") | 18 of 18 identical (22,800 slices), save/load round trip 18 of 18 (three saves fall inside a fade); every other table unchanged; Donkey Kong's picture at 600 has the reference test's SHA-1; seeded faults 6 of 7 caught (missed: an inside-only ATTR_BLK's edge palette, which no case's game exercises; `tests/sgb.rs` catches it) |
+| 2, 5, 6 | Test programs and games on both boards, compared once a frame: processor state, time, a checksum of every bus cycle and of the picture; every cartridge type; every machine row | 36, 21 and 64 cases identical |
+| 3 | The picture suites (Mealybug Tearoom, the acid tests, Gambatte's 5,005 hardware verdicts) with the reference's rules | 229 cases identical; the same pass lists as the reference (1,695 and 2,892), the same pixels where it misses |
+| 4 | Mooneye, blargg, SameSuite, AGE, GBMicrotest and the GB Emulator Shootout list as 1,360 jobs | every result field equal to the reference's |
+| 7 | Sound: a checksum of each frame's samples, on both boards | 119 cases identical |
+| SGB | The Super Game Boy's picture and state each frame, eight games | 18 cases identical |
+| saves | Every case again, saved half way and loaded into a new console | identical to the reference's uninterrupted run |
+| faults | One-line faults put into this code on purpose, one at a time | 17 of 18 caught, 6 of 7 for the Super Game Boy, 4 of 4 for its start-up state |
 
-**Save states.** `GameBoy::save_state()` / `load_state()` carry the CPU and the whole board,
-sound unit included (gb-apu-rust's `serde` feature); the cartridge ROM, boot ROM and machine row
-come from the console the state is loaded into. Saved half way and loaded into a new console,
-every gate case goes on identical to the reference's uninterrupted run, audio included (871 of
-871). gameboy-python has no save states at all; these are this board's own.
+The side-by-side rungs were last run on 2026-12-09 at `5ad80b3` against gameboy-python
+`b298d24`; rung 4 was last run on 2026-12-02 against the reference's results of 2026-11-26
+(gameboy-python `3d1d93e`) and not since. Nothing in `src/`, `tests/` or `scripts/` has changed
+since `e7c3d44` (2026-12-09), and `cargo test --release` (25 tests) was rerun at `20c9b27` on
+2026-12-22. [docs/status.md](docs/status.md) has every command, count, commit and date.
 
-## How it is judged
+`cargo test --release` needs no ROMs. The side-by-side rungs (`scripts/lockstep.py`; setup in
+docs/status.md) need a clone of the reference with its own Python, the fetched test programs
+and your own games and boot ROMs, so they are run by hand; continuous integration runs the
+format check, the lints and `cargo test`.
 
-The reference board is the arbiter. `scripts/lockstep.py` runs `gameboy-trace` and the
-reference's `scripts/gameboy_trace.py` over a case table and compares one line per 70,224 T
-slice: CPU state, board time, timer, PPU and DMA position, a CRC-32 of every bus M-cycle and
-of the finished picture. The suites (rungs 3 and 4) are compared result by result with the
-reference's runners; `scripts/seeded_faults.py` breaks the board one line at a time and counts
-what the gate catches. The reference runs from a clone at the pin in `external/` with its own
-PyPy venv (setup in [docs/status.md](docs/status.md)); test ROMs and dumps are read in place
-(`GBTR`, `MTS`, `NOINTRO` override the default locations).
+## Where it sits in the family
 
-CI (main and pull requests) runs `cargo fmt --check`, `cargo clippy -D warnings` and
-`cargo test`; the gate and the suites need the reference and the ROMs and run by hand.
+This is one of a family of emulators that keeps three versions of each part. The Python one is
+the specification, where hardware behaviour is defined and corrected; the Rust one (this)
+transcribes it line by line and must match it on every bus cycle; the fast one
+(gameboy-rust-fast) makes that faster without changing a cycle. So a wrong behaviour found here
+is not fixed here: it is reported to gameboy-python with a way to reproduce it, fixed there,
+and carried down (a Super Game Boy start-up bug found by this transcription went that way). It
+is built on separate cores, each with its own versions. This crate follows gameboy-python
+commit `b298d24`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
+out beside it.
+
+## More to read
+
+- [docs/status.md](docs/status.md): every rung with its command and counts, the save states,
+  the Super Game Boy, what was found about the reference, what is open.
+- [docs/provenance.md](docs/provenance.md): where the code came from, and "Author respect".
+- History: [docs/readme-before-2026-12-22.md](docs/readme-before-2026-12-22.md) (the longer
+  README this one replaced) and [docs/handoff-brief.md](docs/handoff-brief.md). The console
+  itself is described in gameboy-python's `docs/start-here.md` and `docs/sgb.md`.
 
 ## Licence and credits
 
-MIT (`LICENSE`). `src/pixels.rs` is a translation (by way of gameboy-python) of
+MIT (see [LICENSE](LICENSE)). `src/pixels.rs` is a translation (by way of gameboy-python) of
 [docboy](https://github.com/Docheinstein/docboy)'s pixel pipeline and carries its MIT notice.
-Nothing third-party is committed: ROMs, boot ROMs and test ROMs are read in place.
+Nothing third-party is committed: ROMs, boot ROMs and test ROMs are read in place. The Super
+Game Boy BIOS's own artwork (default border, built-in palettes) is Nintendo's and is not
+reproduced.
 
 The test suites that judge it: Mooneye Test Suite, blargg's test ROMs, Mealybug Tearoom,
 the Gambatte hardware tests, SameSuite, AGE, GBMicrotest, dmg-acid2, cgb-acid2, cgb-acid-hell
-and the GB Emulator Shootout's method.
+and the GB Emulator Shootout's method. The behaviour and its sources are gameboy-python's; its
+README credits them. What this board inherited from furrtek's lineage through the reference,
+and what backs each fact since it was set aside, is in
+[docs/provenance.md](docs/provenance.md) "Author respect".
