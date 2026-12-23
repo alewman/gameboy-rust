@@ -27,8 +27,10 @@
   `docs-2026-12-22`.
 - There is no `scripts/ladder.sh` here: the gate is `scripts/lockstep.py` over the case tables,
   the suite scripts and `scripts/seeded_faults.py` (commands under "Rungs" and "The gate").
-- `gameboy --help` is not an option: the word is taken as a ROM path and the program stops
-  with an error. The usage line is in the README and at the top of `src/bin/gameboy.rs`.
+- Since 2026-12-23 `gameboy --help` prints the usage and exits 0, and a call without a ROM
+  prints it on stderr and exits 2 (`tests/cli.rs`, two tests, so the suite is now 27); both used
+  to stop with a panic. `scripts/seeded_faults.py` now fails when a fault's text has moved or a fault does not build;
+  it used to leave such a fault out of its count and pass.
 
 ## The runs
 

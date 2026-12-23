@@ -13,6 +13,13 @@ use gameboy_rust::boot::{find_boot_rom, read_image};
 use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial, run_microtest, run_mooneye};
 use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
 
+const USAGE: &str = "\
+usage: gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N]
+               [--protocol mooneye|blargg-serial|blargg-ram|microtest] [--max-frames N]
+
+Runs a Game Boy ROM without a window. Prints the serial text (or the protocol's text), and a
+summary line on stderr; with --protocol, exits 0 on a pass and 1 on a failure.";
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let mut rom: Option<PathBuf> = None;
@@ -29,6 +36,10 @@ fn main() {
             args.get(i).cloned().expect("missing value")
         };
         match a.as_str() {
+            "--help" | "-h" => {
+                println!("{USAGE}");
+                return;
+            }
             "--machine" => machine_key = value(),
             "--boot" => boot = value(),
             "--frames" => frames = value().parse().expect("frames"),
@@ -38,7 +49,10 @@ fn main() {
         }
         i += 1;
     }
-    let rom = rom.expect("usage: gameboy ROM [options]");
+    let Some(rom) = rom else {
+        eprintln!("{USAGE}");
+        std::process::exit(2);
+    };
     let m = machine(&machine_key).expect("unknown machine");
     let (image, label) = match boot.as_str() {
         "skip" => (None, "skip-boot state".to_string()),
