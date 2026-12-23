@@ -1,4 +1,36 @@
+<!-- SPDX-License-Identifier: MIT -->
 # Status
+
+## Checked 2026-12-22 (documentation pass, at `20c9b27`)
+
+- `cargo test --release`: 25 tests pass (3 in `tests/board.rs`, 22 in `tests/sgb.rs`; one
+  documentation test is ignored; rustc 1.93.1), rerun today with sm83-rust and gb-apu-rust at
+  their mains beside it. `cargo build --release`, then `gameboy cpu_instrs.gb --protocol
+  blargg-serial --max-frames 4000` ("Passed", 3,191 frames), `gameboy` on dmg-acid2 for 600
+  frames (2.2 s), `gameboy-sgb ... --png` and the README's library example were run today.
+- No side-by-side rung was rerun. `git diff e7c3d44 20c9b27 -- src tests scripts Cargo.toml`
+  is empty; `e7c3d44` changed `scripts/seeded_faults.py` and this file after the runs at
+  `5ad80b3` recorded below.
+- The reference is gameboy-python `b298d24` (named here, not tagged: the last tag is
+  `gameboy-rust-pin-4`). gameboy-python's `main` has two commits after it, its README's lineage
+  line and one line of its fetch script, so nothing waits to be carried down from them. Not
+  carried: the reference's Mega Duck row (`b7bca77`, 2026-12-02), which is in `b298d24` but has
+  no row in `src/machines.rs`.
+- Rung 4 (the 1,360 suite jobs) was last run on 2026-12-02 and compares with reference results
+  of 2026-11-26 (gameboy-python `3d1d93e`); it has not been run against `b298d24`.
+- The cores are path dependencies (`../sm83-rust`, `../gb-apu-rust`), so no commit of theirs is
+  fixed by this repository. The two comments above those lines in `Cargo.toml` name old
+  commits (sm83-python `95f2b8b`, gb-apu-python `a98fb94`); the cores now follow `40c387f` and
+  `37973e9`.
+- Downstream: gameboy-rust-fast forks this repository and merges from it.
+- Branches: `main`; `author-respect` and `author-respect-carry` (both merged, kept);
+  `docs-2026-12-22`.
+- There is no `scripts/ladder.sh` here: the gate is `scripts/lockstep.py` over the case tables,
+  the suite scripts and `scripts/seeded_faults.py` (commands under "Rungs" and "The gate").
+- `gameboy --help` is not an option: the word is taken as a ROM path and the program stops
+  with an error. The usage line is in the README and at the top of `src/bin/gameboy.rs`.
+
+## The runs
 
 **2026-12-09: the reference is gameboy-python `b298d24`** (its SGB rows' skip-boot hand-off and
 the SGB2's boot-disable value; below, "SGB rows and the link, 2026-12-09"); rungs 3, 5, 6 (with

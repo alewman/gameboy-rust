@@ -53,3 +53,14 @@ lineage; the question sm83-python's provenance.md left open is answered. This re
 pinned it. Its one citation, the `stop` doc comment in `src/board.rs`, now names Pan Docs' STOP
 page with LIJI's flowchart and SameBoy `stop()`, as gameboy-python `ff3c643` does. Comment
 only; no cycle changes, so no ladder run is owed for it.
+
+**Note, 2026-12-22 (documentation pass, at `20c9b27`).** Nothing above was changed. One more
+inherited item belongs in the table, through the sound core: gb-apu-rust's `noise_period`
+(NR43 clock shifts 14 and 15 freeze the noise channel) transcribes a rule of gb-apu-python
+whose only backing, besides a Pan Docs passage that traces to furrtek's DMG-CPU-Inside, is
+SameBoy's 14-bit noise counter (OBSERVED). gameboy-python found it on 2026-12-02 ("Pan Docs,
+page by page"); gb-apu-python recorded it on 2026-12-22 as **needs new evidence** (its
+`docs/provenance.md`, "Author respect"). So the counts above become 7 inherited items, 5
+facts, 4 backed and 1 needing new evidence upstream; nothing in this repository changes until
+the reference does. The path that begins `/data/backup/` above names a folder on the machine
+the work was done on, outside this repository; it was left as written.
