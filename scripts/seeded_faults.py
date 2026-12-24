@@ -5,8 +5,9 @@ lockstep gate catches each (a fault is caught when any case's trace differs from
 
     python3 scripts/seeded_faults.py [--cases FILE ...] [--only NAME] [--jobs N]
 
-The ``chip:`` faults (the cartridge rules of gameboy-python 228975f) are judged by ``tests/huc.rs``
-instead, which must pass without a fault first: caught when a test fails or hangs.
+The ``chip:`` faults (the cartridge rules of gameboy-python 228975f) are judged by the unit tests
+instead (``tests/huc.rs`` and, for the camera, ``tests/camera.rs``), which must pass without a fault
+first: caught when a test fails or hangs.
 
 The mutations are applied to a copy of the tree (a git worktree at external/faults-tree, built
 into external/faults-target), never to this checkout. The reference's traces come from
@@ -221,10 +222,215 @@ FAULTS += [("chip: " + name, file, old, new) for name, file, old, new in [
     ("state: loses the HuC1's select", HUC, "    pub ir_mode: bool,", "    #[serde(skip)]\n    pub ir_mode: bool,"),
 ]]
 
+CAM = "src/cartridge/camera.rs"
+# The Game Boy Camera's rules, from its transcript at gameboy-python 561297f: judged by
+# tests/camera.rs. Each mutation changes one rule of camera.rs.
+FAULTS += [("chip: camera: " + name, CAM, old, new) for name, old, new in [
+    # the clocks and the voltages
+    ("setup clocks", "pub const SETUP_CLOCKS: usize = 1 + 8 * (3 + 8) + 1;",
+     "pub const SETUP_CLOCKS: usize = 1 + 8 * (3 + 8);"),
+    ("step clocks", "pub const STEP_CLOCKS: usize = 8;", "pub const STEP_CLOCKS: usize = 7;"),
+    ("dark rows", "pub const DARK_ROWS: usize = 5;", "pub const DARK_ROWS: usize = 4;"),
+    ("kept rows", "pub const KEPT: usize = 120 * SIDE;", "pub const KEPT: usize = 119 * SIDE;"),
+    ("light unit", "const LIGHT_UNIT: i64 = 191;", "const LIGHT_UNIT: i64 = 100;"),
+    ("unit halved", "let unit = quarters * LIGHT_UNIT;", "let unit = quarters / 2 * LIGHT_UNIT;"),
+    ("full pixel", "pub const FULL_PIXEL: i64 = SWING * 1000 / GAINS[0];",
+     "pub const FULL_PIXEL: i64 = SWING * 1000 / GAINS[0] / 6;"),
+    ("pixel not capped at full", ".map(|&value| ((value as i64) * unit).min(FULL_PIXEL))",
+     ".map(|&value| ((value as i64) * unit).min(FULL_PIXEL / 6))"),
+    ("first gain", "5012, 5957, 7079,", "5600, 5957, 7079,"),
+    ("G4 does nothing", "let gain = GAINS[(mode & 0x1F) as usize];",
+     "let gain = GAINS[(mode & 0x0F) as usize];"),
+    ("last edge ratio", "pub const RATIOS: [i64; 8] = [2, 3, 4, 5, 8, 12, 16, 20];",
+     "pub const RATIOS: [i64; 8] = [2, 3, 4, 5, 8, 12, 16, 25];"),
+    ("vref step", "const VREF_STEP: i64 = VOLT / 2;", "const VREF_STEP: i64 = VOLT / 4;"),
+    ("offset step", "const OFFSET_STEP: i64 = 32_000_000;", "const OFFSET_STEP: i64 = 16_000_000;"),
+    ("swing", "const SWING: i64 = 2 * VOLT;", "const SWING: i64 = 1 * VOLT;"),
+    ("supply", "const SUPPLY: i64 = 5 * VOLT;", "const SUPPLY: i64 = 3 * VOLT;"),
+    ("full scale", "const FULL_SCALE: i64 = 3_150_000_000;", "const FULL_SCALE: i64 = 2_500_000_000;"),
+    # the built-in light
+    ("built-in picture frame",
+     "let value: u8 = if !(14 <= y && y < 114 && 6 <= x && x < 122) {",
+     "let value: u8 = if !(14 <= y && y < 114 && 7 <= x && x < 122) {"),
+    ("built-in picture disc",
+     "} else if (x as i32 - 38).pow(2) + (y as i32 - 46).pow(2) < 20 * 20 {",
+     "} else if (x as i32 - 38).pow(2) + (y as i32 - 46).pow(2) < 10 * 10 {"),
+    ("built-in picture bars", "} else if x >= 74 && y >= 74 && (x / 6) % 2 != 0 {",
+     "} else if x >= 74 && y >= 74 && (x / 6) % 2 == 0 {"),
+    # the sensor
+    ("own pixel gone at once", "if edge & 0x80 != 0 && (vertical || horizontal) {",
+     "if edge & 0x80 != 0 || (vertical || horizontal) {"),
+    ("own pixel weight", "    } else {\n        4\n    };", "    } else {\n        3\n    };"),
+    ("ratio two bits", "let ratio = RATIOS[((edge >> 4) & 7) as usize];",
+     "let ratio = RATIOS[((edge >> 4) & 3) as usize];"),
+    ("P and M added", "((trigger >> 1) & 1) as i64 - ((trigger >> 2) & 1) as i64",
+     "((trigger >> 1) & 1) as i64 + ((trigger >> 2) & 1) as i64"),
+    ("N not its own weight", "let mut weight: i64 = if mode & 0x80 != 0 {",
+     "let mut weight: i64 = if mode & 0x40 != 0 {"),
+    ("I does not invert", "weight = -weight;", "weight = weight;"),
+    ("level three bits", "let mut level = (edge & 7) as i64 * VREF_STEP;",
+     "let mut level = (edge & 3) as i64 * VREF_STEP;"),
+    ("offset sign", "        * if offset & 0x20 != 0 {", "        * if offset & 0x20 == 0 {"),
+    ("offset five bits", "    level += (offset & 0x1F) as i64", "    level += (offset & 0x0F) as i64"),
+    ("dark rows not dark", "let mut out = vec![dark; DARK_ROWS * SIDE];",
+     "let mut out = vec![dark; 4 * SIDE];"),
+    ("dark rows processed", "for i in DARK_ROWS * SIDE..PIXELS {", "for i in 0..PIXELS {"),
+    ("horizontal edge off", "if horizontal {", "if horizontal && false {"),
+    ("vertical edge off", "if vertical {", "if vertical && false {"),
+    ("horizontal factor", "difference += 2 * p - west - east;", "difference += p - west - east;"),
+    ("vertical factor", "difference += 2 * p - north - south;", "difference += p - north - south;"),
+    ("dark row is a neighbour", "let north = if i >= (DARK_ROWS + 1) * SIDE {",
+     "let north = if i >= DARK_ROWS * SIDE {"),
+    ("last row no south", "let south = if i < PIXELS - SIDE {", "let south = if i < PIXELS {"),
+    ("own pixel not added", "let signal = (own * p + ratio * difference).div_euclid(4) * gain;",
+     "let signal = (ratio * difference).div_euclid(4) * gain;"),
+    ("gain ten times", "let signal = signal.div_euclid(1000);", "let signal = signal.div_euclid(100);"),
+    ("negative edge held at zero", "let signal = weight * signal.max(-SWING).min(SWING);",
+     "let signal = weight * signal.max(0).min(SWING);"),
+    ("no positive swing", "let signal = weight * signal.max(-SWING).min(SWING);",
+     "let signal = weight * signal.max(-SWING);"),
+    ("output stops at the swing", "out.push((level + signal).max(0).min(SUPPLY));",
+     "out.push((level + signal).max(0).min(SWING));"),
+    # the dither
+    ("shade equal to limit", ".filter(|&&limit| value < limit as i64)",
+     ".filter(|&&limit| value <= limit as i64)"),
+    ("two limits", "let shade = matrix[place..place + 3]", "let shade = matrix[place..place + 2]"),
+    ("matrix from shift", "self.taken = dither(&volts, &self.registers[6..]);",
+     "self.taken = dither(&volts, &self.registers[5..]);"),
+    ("matrix transposed", "let place = 3 * (4 * (y & 3) + (x & 3));",
+     "let place = 3 * (4 * (x & 3) + (y & 3));"),
+    ("shade plane swapped", "tiles[at] |= (shade & 1) << (7 - x % 8);",
+     "tiles[at] |= (shade >> 1) << (7 - x % 8);"),
+    ("high plane low bits", "tiles[at + 1] |= (shade >> 1) << (7 - x % 8);",
+     "tiles[at + 1] |= (shade & 1) << (7 - x % 8);"),
+    ("shade bits mirrored", "tiles[at] |= (shade & 1) << (7 - x % 8);",
+     "tiles[at] |= (shade & 1) << (x % 8);"),
+    ("tile row step", "(y / 8 * 16 + x / 8) * 16 + y % 8 * 2", "(y / 8 * 16 + x / 8) * 16 + y % 8"),
+    ("tile tile step", "(y / 8 * 16 + x / 8) * 16 + y % 8 * 2", "(y / 8 * 8 + x / 8) * 16 + y % 8 * 2"),
+    ("dither stops a row early", "for i in 0..KEPT {", "for i in 0..KEPT - SIDE {"),
+    ("reading halved", "let value = ((volts[i] * 256).div_euclid(FULL_SCALE)).min(255);",
+     "let value = ((volts[i] * 128).div_euclid(FULL_SCALE)).min(255);"),
+    # the controller
+    ("power-on ROM bank", "            romb: 1,", "            romb: 0,"),
+    ("power-on PHI", "            phi_t: 4,", "            phi_t: 8,"),
+    ("registers short", "            registers: vec![0u8; 0x36],",
+     "            registers: vec![0u8; 0x20],"),
+    ("dither short buffer", "    let mut tiles = vec![0u8; KEPT / 4];",
+     "    let mut tiles = vec![0u8; KEPT / 4 - 1];"),
+    ("no built-in light", "            light: built_in_picture(),",
+     "            light: vec![0u8; PIXELS],"),
+    ("light length unchecked", "        if values.len() != PIXELS {",
+     "        if values.len() > PIXELS {"),
+    ("light not stored", "        self.light.copy_from_slice(values);", "        let _ = values;"),
+    ("PHI change loses the capture",
+     "    pub fn set_phi(&mut self, phi_t: u64, t: u64, ram: &mut [u8]) {\n        self.tick_to(t, ram);",
+     "    pub fn set_phi(&mut self, phi_t: u64, t: u64, ram: &mut [u8]) {\n        let _ = (t, ram);"),
+    ("PHI stays 4", "        self.phi_t = phi_t;", "        self.phi_t = 4;"),
+    ("start loses its clock", "        self.since = t as i64;\n        if self.unfinished {",
+     "        self.since = 0;\n        if self.unfinished {"),
+    ("restart resets a stopped capture", "        if self.unfinished {\n            return;\n        }",
+     "        if false {\n            return;\n        }"),
+    ("exposure bytes swapped",
+     "let steps = ((self.registers[2] as i64) << 8) | self.registers[3] as i64;",
+     "let steps = ((self.registers[3] as i64) << 8) | self.registers[2] as i64;"),
+    ("double speed halves nothing",
+     "let volts = sense(&self.light, &self.registers[..6], steps * self.phi_t as i64);",
+     "let volts = sense(&self.light, &self.registers[..6], steps * 4);"),
+    ("start clock zeroed", "        self.clock = 0;", "        self.clock = -1000;"),
+    ("start stored zeroed", "        self.stored = 0;", "        self.stored = 1;"),
+    ("start read_from", "        self.read_from = SETUP_CLOCKS as i64 + steps * STEP_CLOCKS as i64;",
+     "        self.read_from = SETUP_CLOCKS as i64 - steps * STEP_CLOCKS as i64;"),
+    ("start never unfinished", "        self.unfinished = true;", "        self.unfinished = false;"),
+    ("capture ignores stop", "        if !self.working {\n            return;\n        }",
+     "        if false {\n            return;\n        }"),
+    ("capture clock half", "let clocks = (t - self.since).div_euclid(2 * self.phi_t as i64);",
+     "let clocks = (t - self.since).div_euclid(self.phi_t as i64);"),
+    ("capture since loses remainder", "        self.since += clocks * 2 * self.phi_t as i64;",
+     "        self.since = t;"),
+    ("capture finishes at KEPT", "        if done == PIXELS as i64 {", "        if done >= KEPT as i64 {"),
+    ("picture stored past KEPT", "let stop = done.min(KEPT as i64);",
+     "let stop = done.min(PIXELS as i64);"),
+    ("shade bit order", "let bit = 0x80u8 >> (i as usize % 8);",
+     "let bit = 0x01u8 << (i as usize % 8);"),
+    ("RAM write clears its byte", "ram[plane] = ram[plane] & !bit | self.taken[plane] & bit;",
+     "ram[plane] = self.taken[plane] & bit;"),
+    ("capture never lets go", "        if done == PIXELS as i64 {\n            self.working = false;\n            self.unfinished = false;\n        }",
+     "        if done == PIXELS as i64 {\n            self.working = false;\n        }"),
+    ("read does not tick",
+     "        if (0xA000..0xC000).contains(&a) {\n            self.tick_to(t, ram);\n            if self.select & 0x10 != 0 {",
+     "        if (0xA000..0xC000).contains(&a) {\n            if self.select & 0x10 != 0 {"),
+    ("busy bit not read", "                    self.registers[0] & 0x06 | self.working as u8",
+     "                    self.registers[0] & 0x06"),
+    ("register zero reads back", "                return Some(if a & 0x7F != 0 {",
+     "                return Some(if a & 0x7F == 0 {"),
+    ("RAM reads during a capture", "            if self.working {\n                return Some(0x00);\n            }",
+     "            if self.working {\n                return Some(0xFF);\n            }"),
+    ("RAM bank read off by one", "return Some(ram[(self.select << 13) | (a & 0x1FFF)]);",
+     "return Some(ram[((self.select & 1) << 13) | (a & 0x1FFF)]);"),
+    ("ROM window banks everything",
+     "        if a < 0x4000 {\n            return Some(rom[a]);\n        }\n        if a < 0x8000 {",
+     "        if a < 0x8000 {\n            return Some(rom[a]);\n        }\n        if a < 0x8000 {"),
+    ("ROM bank read five bits",
+     "return Some(rom[((self.romb & self.rom_mask) << 14) | (a & 0x3FFF)]);",
+     "return Some(rom[((self.romb & 0x0F) << 14) | (a & 0x3FFF)]);"),
+    ("other addresses answer",
+     "            return Some(ram[(self.select << 13) | (a & 0x1FFF)]);\n        }\n        None",
+     "            return Some(ram[(self.select << 13) | (a & 0x1FFF)]);\n        }\n        Some(0)"),
+    ("RAM key low nibble", "            self.ram_open = value == 0x0A;",
+     "            self.ram_open = value & 0x0F == 0x0A;"),
+    ("ROM bank write five bits", "            self.romb = (value & 0x3F) as usize;",
+     "            self.romb = (value & 0x1F) as usize;"),
+    ("RAM bank four bits", "            self.select = (value & 0x1F) as usize;",
+     "            self.select = (value & 0x0F) as usize;"),
+    ("write does not tick",
+     "        } else if (0xA000..0xC000).contains(&a) {\n            self.tick_to(t, ram);\n            if self.select & 0x10 != 0 {",
+     "        } else if (0xA000..0xC000).contains(&a) {\n            if self.select & 0x10 != 0 {"),
+    ("registers short on write", "                if register < self.registers.len() {",
+     "                if register < 0x30 {"),
+    ("trigger on any register", "                if register == 0 {", "                if register == 1 {"),
+    ("restart during a capture", "                    if value & 1 != 0 && !self.working {",
+     "                    if value & 1 != 0 {"),
+    ("stop does not stop", "                    self.working = value & 1 != 0;",
+     "                    self.working = true;"),
+    ("RAM writable during a capture", "            } else if self.ram_open && !self.working {",
+     "            } else if self.ram_open {"),
+    ("RAM writable without a key", "            } else if self.ram_open && !self.working {",
+     "            } else if !self.working {"),
+    ("RAM bank write off by one",
+     "                ram[(self.select << 13) | (a & 0x1FFF)] = value;",
+     "                ram[((self.select & 1) << 13) | (a & 0x1FFF)] = value;"),
+    ("RAM key window wide", "        if a < 0x2000 {\n            self.ram_open = value == 0x0A;",
+     "        if a < 0x1000 {\n            self.ram_open = value == 0x0A;"),
+    ("ROM bank window low", "        } else if a < 0x4000 {\n            self.romb = (value & 0x3F) as usize;",
+     "        } else if a < 0x3000 {\n            self.romb = (value & 0x3F) as usize;"),
+    ("RAM bank window low", "        } else if a < 0x6000 {\n            self.select = (value & 0x1F) as usize;",
+     "        } else if a < 0x5000 {\n            self.select = (value & 0x1F) as usize;"),
+]]
+
+# the camera in the board's state: every field away from its power-on value, so a field left
+# out of the serialized state shows in tests/camera.rs's state tests
+FAULTS += [("chip: camera state: loses the " + name, CAM,
+            "    " + decl, "    #[serde(skip)]\n    " + decl)
+           for name, decl in [
+               ("RAM key", "pub ram_open: bool,"),
+               ("ROM bank", "pub romb: usize,"),
+               ("RAM bank", "pub select: usize,"),
+               ("registers", "pub registers: Vec<u8>,"),
+               ("PHI", "pub phi_t: u64,"),
+               ("working", "pub working: bool,"),
+               ("unfinished", "pub unfinished: bool,"),
+               ("since", "pub since: i64,"),
+               ("clock", "pub clock: i64,"),
+               ("read-from", "pub read_from: i64,"),
+               ("stored", "pub stored: i64,"),
+               ("taken", "pub taken: Vec<u8>,"),
+               ("light", "light: Vec<u8>,"),
+           ]]
+
 #: seconds one table's lockstep may take under a fault before it counts as a hang (caught: the
 #: fault changed what can be observed; the process group is killed by its id)
 TABLE_LIMIT = 1800
-#: ... and tests/huc.rs (it takes under a second)
+#: ... and the unit tests (they take under a second)
 TESTS_LIMIT = 120
 
 
@@ -239,8 +445,9 @@ def near_cargo_toml() -> None:
 
 
 def chip_tests() -> tuple[str | None, list[str]]:
-    """Build and run the tree's tests/huc.rs: (why it did not build, the tests that failed)."""
-    command = ["cargo", "test", "--release", "-q", "--test", "huc",
+    """Build and run the tree's tests/huc.rs and tests/camera.rs: (why it did not build, the
+    tests that failed)."""
+    command = ["cargo", "test", "--release", "-q", "--test", "huc", "--test", "camera",
                "--manifest-path", str(TREE / "Cargo.toml"), "--target-dir", str(TARGET)]
     build = run([*command, "--no-run"])
     if build.returncode:
@@ -277,7 +484,7 @@ def main() -> int:
         near_cargo_toml()
         broken, failed = chip_tests()
         if broken or failed:
-            print(f"FAIL: tests/huc.rs does not pass without a fault: {broken or failed}")
+            print(f"FAIL: the unit tests do not pass without a fault: {broken or failed}")
             return 1
     for name, file, old, new in FAULTS:
         if args.only and args.only not in name:

@@ -11,6 +11,7 @@
 //! (`clock`, wall time by default) is a [`Clock`]: `Board` reads the board's T-cycle count, the
 //! deterministic source the lockstep gate gives both boards.
 
+pub mod camera;
 pub mod header;
 pub mod huc;
 pub mod mbc6;
@@ -19,6 +20,7 @@ pub mod tama5;
 
 use serde::{Deserialize, Serialize};
 
+pub use camera::PocketCamera;
 pub use header::{parse_header, Board, Header};
 pub use huc::{Huc1, Huc3};
 use huc::{HUC3_TAG, HUC3_TRAILER};
@@ -50,6 +52,7 @@ pub enum Mapper {
     Huc3(Huc3),
     Mbc6(Mbc6),
     Mbc7(Mbc7),
+    Camera(PocketCamera),
     Tama5(Tama5),
 }
 
@@ -110,6 +113,7 @@ pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
         Board::Mbc5 => Cartridge::mbc5(rom, header),
         Board::Mbc6 => Cartridge::mbc6(rom, header),
         Board::Mbc7 => Cartridge::mbc7(rom, header),
+        Board::Camera => Cartridge::camera(rom, header),
         Board::Tama5 => Cartridge::tama5(rom, header),
         Board::Huc1 if header.checksum_ok => Cartridge::huc1(rom, header),
         Board::Huc3 if header.checksum_ok => Cartridge::huc3(rom, header),
@@ -130,11 +134,12 @@ fn rom_mask(rom: &[u8]) -> usize {
 impl Cartridge {
     fn base(rom: &[u8], header: Header) -> Cartridge {
         let mut padded = rom.to_vec();
+        // An image under 32 KiB, the least a cartridge has, is filled up to that with $00.
         if padded.len() < 0x8000 {
             padded.resize(0x8000, 0);
         }
-        // A bank mask is a number of address lines, so a power of two: an image of another size
-        // (homebrew, or one trimmed) is filled up to the next with $FF, an erased chip's bytes.
+        // A bank mask is a number of address lines, so a power of two: a larger image of another
+        // size (homebrew, or one trimmed) is filled up to the next with $FF, an erased chip's bytes.
         // HYPOTHESIS; SameBoy reads the same (OBSERVED). Every licensed dump is a power of two.
         let whole = padded.len().next_power_of_two();
         padded.resize(whole, 0xFF);
@@ -274,6 +279,15 @@ impl Cartridge {
         cart
     }
 
+    /// The camera's RAM is always 128 KiB, whatever the header's RAM size says.
+    pub fn camera(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        cart.ram = vec![0u8; camera::RAM_SIZE];
+        let mask = (cart.rom.len() / 0x4000).max(1) - 1;
+        cart.mapper = Mapper::Camera(PocketCamera::new(mask));
+        cart
+    }
+
     pub fn read(&mut self, address: u16, t: u64) -> Option<u8> {
         let a = address as usize;
         let ram_len = self.ram.len();
@@ -377,6 +391,7 @@ impl Cartridge {
             Mapper::Huc3(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Mbc6(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Mbc7(m) => m.read(a, t, &self.rom),
+            Mapper::Camera(m) => m.read(a, t, &self.rom, &mut self.ram),
             Mapper::Tama5(m) => m.read(a, &self.rom),
         }
     }
@@ -503,17 +518,27 @@ impl Cartridge {
             Mapper::Huc3(m) => m.write(a, value, t, &mut self.ram),
             Mapper::Mbc6(m) => m.write(a, value, &mut self.ram),
             Mapper::Mbc7(m) => m.write(a, value, t, &mut self.ram),
+            Mapper::Camera(m) => m.write(a, value, t, &mut self.ram),
             Mapper::Tama5(m) => m.write(a, value, t, &mut self.ram),
         }
     }
 
-    /// Clocked parts catch up lazily: the HuC3's and the TAMA5's clocks do here (the MBC3's
-    /// reads its own time source; the camera's capture is checked when it is spoken to).
+    /// Clocked parts catch up lazily: the HuC3's and the TAMA5's clocks and the camera's capture
+    /// do here (the MBC3's reads its own time source).
     pub fn tick_to(&mut self, t: u64) {
         match &mut self.mapper {
             Mapper::Huc3(m) => m.tick_to(t),
+            Mapper::Camera(m) => m.tick_to(t, &mut self.ram),
             Mapper::Tama5(m) => m.tick_to(t),
             _ => {}
+        }
+    }
+
+    /// The connector's clock, PHI, now has `phi_t` T-cycles of real time in a cycle: 4, or 2 at
+    /// double speed. Only the camera counts it (the reference's `Cartridge.set_phi`).
+    pub fn set_phi(&mut self, phi_t: u64, t: u64) {
+        if let Mapper::Camera(m) = &mut self.mapper {
+            m.set_phi(phi_t, t, &mut self.ram);
         }
     }
 

@@ -540,7 +540,9 @@ impl GameBoy {
     }
 
     /// Run `frames` frames. Each ends when the PPU completes a picture (VBlank); with the LCD
-    /// off none comes, and a frame is then `DOTS_PER_FRAME` T-cycles of time.
+    /// off none comes, and a frame is then `DOTS_PER_FRAME` T-cycles of time. Where the LCD
+    /// is off for a while and on again, one frame can end by time and the next soon after it, at
+    /// the late VBlank: two frames for one picture. For a length of time, count `self.hw.t`.
     pub fn run_frames(&mut self, frames: u64) {
         for _ in 0..frames {
             let before = self.hw.ppu.frames;
@@ -891,6 +893,10 @@ impl Hw {
             self.div_hold = i32::from(!cpu.ime);
             self.double_speed = !self.double_speed;
             self.ppu.double_speed = self.double_speed;
+            // PHI is the CPU's clock (Pan Docs' camera page: 2.097152 MHz at double speed).
+            // HYPOTHESIS: it changes here, and runs on through the switch's halt
+            self.cartridge
+                .set_phi(if self.double_speed { 2 } else { 4 }, self.t);
             self.ppu.ly_lead = if self.double_speed { SWITCH_LY_LEAD } else { 0 };
             self.key1 = 0;
             // the PPU runs IRQ_LEAD dots ahead of the access in single speed, none in double
@@ -1661,7 +1667,7 @@ impl Hw {
     ///
     /// The destination counts in 16 bits: past $9FFF it goes on at $8000, past $FFFF the
     /// transfer ends with blocks left (TEST ROM: Gambatte dma_dst_wrap_1 and _2, $DFF0 and
-    /// $FFF0; Pan Docs: "if the destination address overflows, the transfer stops"). That $9FF0
+    /// $FFF0; Pan Docs says that the transfer stops when the address overflows). That $9FF0
     /// does as $DFF0 is inferred from the counter; no test ROM here has it (OBSERVED: SameBoy).
     /// $FF55 after a stop reads what was left with bit 7 set (OBSERVED: SameBoy).
     fn hdma_run(&mut self, cpu: &mut Sm83) {

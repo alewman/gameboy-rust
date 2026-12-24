@@ -18,6 +18,7 @@
 //! decode and map the wrong bank, and is refused.
 //! `capture_board_state` is here too.
 
+use bincode::Options;
 use serde::{Deserialize, Serialize};
 use sm83::CpuState;
 
@@ -99,8 +100,12 @@ impl GameBoy {
         if data.len() < 8 || &data[..8] != MAGIC {
             return Err("not a gameboy-rust state".into());
         }
-        let (cpu, mut hw): (Cpu, Hw) =
-            bincode::deserialize(&data[8..]).map_err(|e| e.to_string())?;
+        // the same encoding as bincode::serialize (little-endian, fixed-width integers), but with
+        // no bytes left over: the reference's chips refuse a state of another length
+        let (cpu, mut hw): (Cpu, Hw) = bincode::options()
+            .with_fixint_encoding()
+            .deserialize(&data[8..])
+            .map_err(|e| e.to_string())?;
         // another chip's state is refused, as the reference's chips refuse it by its length
         let (new, own) = (&hw.cartridge, &self.hw.cartridge);
         let same_chip = std::mem::discriminant(&new.mapper) == std::mem::discriminant(&own.mapper);

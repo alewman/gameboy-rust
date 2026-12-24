@@ -15,6 +15,7 @@ pub enum Board {
     Huc3,
     Mbc6,
     Mbc7,
+    Camera,
     Tama5,
     Unknown,
 }
@@ -32,6 +33,7 @@ impl Board {
             Board::Huc3 => "huc3",
             Board::Mbc6 => "mbc6",
             Board::Mbc7 => "mbc7",
+            Board::Camera => "camera",
             Board::Tama5 => "tama5",
             Board::Unknown => "unknown",
         }
@@ -66,6 +68,9 @@ pub fn cartridge_type(code: u8) -> Option<(Board, bool, bool, bool, bool)> {
         0x1E => (Mbc5, true, true, false, true),
         0x20 => (Mbc6, true, true, false, false),
         0x22 => (Mbc7, true, true, false, true),
+        // $FC: the name and code are this project's own table's (scripts/count_mbcs.py); that it has
+        // RAM is Pan Docs' camera page, which also speaks of a saved backup, so a battery
+        0xFC => (Camera, true, true, false, false),
         0xFD => (Tama5, true, true, true, false),
         0xFE => (Huc3, true, true, true, false),
         0xFF => (Huc1, true, true, false, false),
