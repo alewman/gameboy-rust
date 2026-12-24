@@ -256,6 +256,7 @@ fn programming_a_block() {
     program(&mut cart, 0x4_0080, &block, false);
     assert_eq!(peek(&mut cart, 0, 0), 0x80); // finished
     poke(&mut cart, 0, 0xF0, 0);
+    assert_eq!(peek(&mut cart, 0x4_0080, 0), block[0]); // read back through the bank
     {
         let data = &m6(&mut cart).flash.data;
         assert_eq!(&data[0x4_0080..0x4_0100], &block[..]);
@@ -428,6 +429,7 @@ fn a_state_goes_on_where_it_was() {
 #[test]
 fn a_save_survives_a_restart() {
     let mut cart = half_way();
+    m6(&mut cart).flash.data[0x123] = 0x34; // a byte of array data, away from erased
     let data = cart.save_ram(0).unwrap();
     assert_eq!(data.len(), 0x8000 + MBC6_TRAILER);
     let mut after = mbc6();
@@ -436,6 +438,7 @@ fn a_save_survives_a_restart() {
     let (after_flash, cart_flash) = (m6(&mut after).flash.clone(), m6(&mut cart).flash.clone());
     assert!(after_flash.protected);
     assert_eq!(after_flash.data, cart_flash.data);
+    assert_eq!(after_flash.data[0x123], 0x34);
     assert_eq!(after_flash.hidden, cart_flash.hidden);
     // somebody else's trailer
     let mut other_trailer = vec![0u8; 0x8000];

@@ -138,6 +138,8 @@ fn nothing_answers_before_register_a_is_chosen() {
     assert_eq!(cart.read(0x4000, 0), Some(0));
     cart.write(0xA001, 0x0A, 0);
     assert_eq!(cart.read(0xA000, 0), Some(0xF1));
+    cart.write(0xA001, 0xFA, 0); // only the low nybble is the register
+    assert_eq!(cart.read(0xA000, 0), Some(0xF1));
 }
 
 #[test]
@@ -238,6 +240,7 @@ cases!(the_time_goes_on:
     the_time_goes_on_7(1, "99 12 31 5 23 59 59", "00 01 01 6 00 00 00"),
     the_time_goes_on_8(1, "F9 12 31 5 23 59 59", "20 01 01 6 00 00 00"),
     the_time_goes_on_9(1, "97 04 30 0 19 09 08", "97 04 30 0 19 09 09"),
+    the_time_goes_on_10(1, "97 02 27 0 23 59 59", "97 02 28 1 00 00 00"),
 );
 
 /// endrift's readings of a cartridge, 2022.
@@ -309,6 +312,17 @@ fn the_processors_own_commands() {
     let out = run(&mut cart, 0x43, Some(0x99), None);
     assert_eq!(out, 0); // assumed: the answer stays as it was
     assert_eq!(run(&mut cart, 0x4F, None, None), 0);
+}
+
+/// Rust-only (a seeded fault the reference's test let through): $41 also clears the part of a
+/// second (HYPOTHESIS in `tama5.rs`).
+#[test]
+fn a_restart_clears_the_part_of_a_second() {
+    let mut cart = tama5();
+    set_time(&mut cart, "00 01 01 0 00 00 00");
+    cart.tick_to(5 * SECOND + SECOND / 2); // half a second into a second
+    run(&mut cart, 0x41, None, None);
+    assert_eq!(time(&mut cart, 6 * SECOND), "00 01 01 0 00 00 00");
 }
 
 // -- persistence ---------------------------------------------------------------------
