@@ -70,3 +70,22 @@ and the MMM01 correction are transcribed from gameboy-python `228975f` and nothi
 sources are facts from documents (Pan Docs' `HuC1.md`, `HuC3.md`, `MMM01.md`, `M161.md` and the two
 pages they cite; its `docs/provenance.md` and `docs/cartridge.md` have the list and the evidence
 tag of each rule). No emulator's source was opened for the transcription.
+
+**The cartridge carry with the clean camera (2026-12-24, gameboy-python `561297f`).**
+`src/cartridge/mbc7.rs`, `src/cartridge/mbc6.rs` and `src/cartridge/tama5.rs` were transcribed from
+gameboy-python `545283d`, `cdbc512` (its `load_ram` in `bc87676`) and `6565960` (its `load_ram` in
+`bc87676`); the clean reference `561297f` carries the same rules for them. `src/cartridge/camera.rs`
+and `tests/camera.rs` are transcribed **only** from `src/gameboy_python/cartridge/camera.py` and
+`tests/test_camera.py` at `561297f`: the clean-camera hand-off's section 0 rules were kept. The
+session that wrote them is a fresh deepseek-pc timer-wake session (2026-12-24 18:23Z) that had not
+opened the withdrawn camera's code: not `camera.py` at `52a91e9` or before, not the first carry's
+`src/cartridge/camera.rs` or `tests/camera.rs`, not `mbc7-2026-12-23`; nor any other emulator's
+camera (GiiBiiAdvance, gbcam-rev-engineer, SameBoy, mGBA), Pan Docs' `Gameboy_Camera.md`, the
+`reference/` folder, a web search, or its own recollection of their code. It had read the
+coordinator's two hand-off texts (prose, no camera code), the first carry's `REPORT.md` and the
+clean reference's documents and source. The camera's rules, evidence tags and numbers are the
+reference's at `561297f` (its `docs/cartridge.md` "The Camera" and `docs/provenance.md` "The Game
+Boy Camera"): the reference was written from the M64282FP data sheet and the prose of Pan Docs'
+camera page alone (the page's GPL listing left out by a script before it was read). The other three
+chips are transcribed from our Python too; no emulator's source was opened for them. None of the
+four chips' rules was measured here.

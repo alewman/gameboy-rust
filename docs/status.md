@@ -1,6 +1,74 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## The cartridge carry with the clean camera (2026-12-24)
+
+**The reference is gameboy-python `561297f`** (`join-2026-12-24`, built on `6565960` with the camera
+written again from its documents). The first seven points are the commits `b8b19ad` to `8cd9b7a`
+of the first carry, transcribed from the old branch's `6bd439c`, `bc87676`, `545283d`, `cdbc512`
+and `6565960`; the clean branch carries the same non-camera rules (its `e2e9b84`, `bdee5f9`,
+`bdb06b3`, `8214efe`, `6d03904`, `4974d63`, `9d98a3b`, `0842d10`), and its source differs from the
+old branch only in the camera, `set_phi`, the camera's class name, the `$FC` header comment and
+other comments. The camera (`src/cartridge/camera.rs`, `tests/camera.rs`) is transcribed only from
+`src/gameboy_python/cartridge/camera.py` and `tests/test_camera.py` at `561297f`; the clean-camera
+hand-off's section 0 rules were kept (see `docs/provenance.md`). Its rules and tags are the
+reference's (`docs/cartridge.md` "The Camera"); the RAM is always 128 KiB whatever the header says;
+`set_phi` on the connector is called by the board when the speed switches. Commits, one per point:
+`b8b19ad` (DMA), `90a3f9e` (`run_frames`), `e9cc6af` (images and MMM01), `d920ade` (MBC3 trailers
+and `load_ram`), `1e4265d` (MBC7), `4f65031` (MBC6), `8cd9b7a` (TAMA5), `5fa06eb` (the camera, its
+tests and its 112 `camera:` faults), `73d8d15` (state format `GBRUST08`), `7d80876` (rung 5 cases
+and the shooting input), `08bf399` and `e96dde8` (the other chip faults, a TAMA5 load test, two
+MBC6/TAMA5 tests), `57e89f5` (the camera's state tests compare Debug), and the docs commit. The
+state is `GBRUST08` (`GBRUST07` and earlier are refused, no migration) and a state with trailing
+bytes is refused; `save_ram(t)` and `load_ram(data, t)` take the board's time; the four chips are
+`Mapper` variants.
+
+`FAULTS=1 scripts/ladder.sh` passed at `57e89f5` (JOBS=5, job-budget slot 1, cpus 8-15, log in
+scratch, not committed):
+
+| Check | Count |
+| --- | --- |
+| `cargo test --release` | 353 pass: 9 board, 150 camera, 2 command line, 82 HuC, 24 MBC6, 27 MBC7, 22 SGB, 37 TAMA5 |
+| Lockstep, plain and with `--save-at-half` | every case identical: cases 36, rung 3 229, rung 5 37, rung 6 64, oamdma 418, SGB 18, rung 7 with `--audio` 119 (921 + 921) |
+| ... the 9 new cases in `cases-rung5.tsv` | the three cameras, a camera shooting case (`--boot real`, 2,090 slices, A at 1040, 1210, 1380, 1460, 1580, 1750 and 1870, released 6 slices later; final RAM and save SHA-1 `f0c2c00329cc1ab962a1b70f0f5494589141fdab`), the TAMA5 game, the MBC6 game and the three MBC7 games, with `inputs/poke.txt`; no extra input file was needed. On the picture at 3600 the cameras show their title screens (seen on the reference for Game Boy Camera and Pocket Camera; Gold has Game Boy Camera's digest) |
+| Gambatte | DMG-08 1,695 of 1,784 and CGB-04c 2,893 of 3,221, both pass lists exact; audio, the reference's list exactly |
+| Mealybug and the pictures | DMG 24 of 24, CGB-D 20 of 21, CGB C 25 of 28, the rest exact |
+| Rung 4 | 1,360 reference results, 1,360 rust results, 0 differ (reference results and audio list kept from the first carry's fresh 52a91e9 run: the non-camera code is the same at 561297f) |
+| Seeded faults, `chip:` (judged by `tests/board.rs`, `huc`, `mbc7`, `mbc6`, `tama5`, `camera`) | 411 of 411 caught: the 85 of 2026-12-23, the camera's 112 and 214 others (the board and cartridge rules of the carry, the `$FC` header type and the new chips' state fields) |
+| Seeded faults, the older lockstep ones | 29 judged by the lockstep: 21 caught, 8 missed (the known MBC5 ROM bank bit 8 and the 7 SGB faults, whose table `cases-sgb.tsv` the ladder's `FAULTS=1` does not pass). All 440 judged: 432 caught, 0 unjudged |
+
+**The camera's seeded faults.** 112: 99 rules of `camera.rs` and its 13 state fields (`#[serde(skip)]`
+each). The first run caught 106 of 112: two faults were equivalent as written (a clamp on negative
+signals is applied before the weight, so only an extracting edge reaches it; the `taken` buffer is
+replaced by `start()`), and four state fields (`ram_open`, `select`, `stored`, `light`) went
+unseen because serde omits a skipped field from both sides' JSON and both states' bytes; the state
+tests now compare the chip's Debug, as the other chips' state tests do (`57e89f5`). The two faults
+were replaced (an edge held at zero, a short dither buffer; both caught) and the 13 state faults are
+caught.
+
+**The eight dumps' digests at `561297f`** (real boot ROM, no input, checkpoints 600, 960, 1500,
+2400, 3600; measured on gameboy-python `561297f` and matched on this board with `gbcheck`):
+Game Boy Camera (USA, Europe) `b15161f6 6c4f12f3 6c4f12f3 6c4f12f3 00e7a346`; Game Boy Camera Gold
+the same; Pocket Camera (Japan) (Rev 1) `b15161f6 daed2258 acd8305f 06cd70c8 daed2258`; Net de Get
+(MBC6) `fcaca68a ff24dc9b 077faab1 22c5e5c8 794ce844`; Command Master (MBC7) `db1ebf21` at all
+five; Kirby - Tilt 'n' Tumble (MBC7) `4463edfa` at all five; Korokoro Kirby (MBC7) `cbfb5e68` at
+all five; Game de Hakken!! Tamagotchi (TAMA5) `66b218a8 872756bf 2a3e024b 2cdd62f3 4af250e1`.
+The three cameras' rows are new: the camera's picture changed with the clean camera (Game Boy
+Camera and Gold at 3600 only; Pocket Camera at 960, 1500, 2400 and 3600); at 600 the picture is
+the white frame (LCD off), so those values are section 6's. The five other dumps are section 6's.
+The shooting case's final RAM and save SHA-1 at `561297f` is
+`f0c2c00329cc1ab962a1b70f0f5494589141fdab` (128 KiB), the same in the reference, on this board
+(`gbcheck`: RAM, save and picture `5b1187da`), and so in the lockstep case whose 2,090 slices are
+identical to the reference's.
+
+**Reference results set aside and remade at `561297f`.** The four camera traces of
+`external/refcache` (`cam/game-boy-camera`, `cam/game-boy-camera-gold`, `cam/pocket-camera` at
+3600 slices and `cam/game-boy-camera-shoot` at 2090), made at `52a91e9`, were set aside (in
+scratch) and remade by the ladder at `561297f`. The other cached traces were kept: the non-camera
+rules are the same at `561297f`, and rung 3 (229 of 229) and the five non-camera dumps confirm it.
+`external/suite-ref/suite-ref.jsonl` and `audio-ref.txt` were made fresh at `52a91e9` by the first
+carry and kept.
+
 ## HuC1, HuC3, Mani's menus and the MMM01 (2026-12-23)
 
 **The reference is gameboy-python `9e224b9`**, whose code is `228975f`'s. Carried from it, line by
