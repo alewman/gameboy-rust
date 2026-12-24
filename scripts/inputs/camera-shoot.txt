@@ -1,0 +1,16 @@
+# the Game Boy Camera's shutter: A pressed at slices 1040, 1210, 1380, 1460, 1580, 1750 and 1870,
+# each released 6 slices later (hand-off-gb-cart, section 5)
+1040 a
+1046 -
+1210 a
+1216 -
+1380 a
+1386 -
+1460 a
+1466 -
+1580 a
+1586 -
+1750 a
+1756 -
+1870 a
+1876 -

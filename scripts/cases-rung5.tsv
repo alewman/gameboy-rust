@@ -25,5 +25,16 @@ rtc3test/basic	900	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-basic.txt
 rtc3test/range	700	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-range.txt
 rtc3test/sub-second	1800	$GBTR/rtc3test/rtc3test.gb	--input $INPUTS/rtc-subsecond.txt
 rtc3test/basic-cgb	900	$GBTR/rtc3test/rtc3test.gb	--machine cgb --input $INPUTS/rtc-basic.txt
-mbc3-tester	300	$GBTR/mbc3-tester/mbc3-tester.gb	
+mbc3-tester	300	$GBTR/mbc3-tester/mbc3-tester.gb
 mbc3-tester-cgb	300	$GBTR/mbc3-tester/mbc3-tester.gb	--machine cgb
+# the eight dumps of the cartridge hand-off's section 6: cameras and TAMA5 on the DMG row, MBC6
+# and the MBC7s on the Color; the shooting case with the real DMG boot ROM
+cam/game-boy-camera	3600	$NOINTRO/Nintendo - Game Boy/Game Boy Camera (USA, Europe) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+cam/game-boy-camera-gold	3600	$NOINTRO/Nintendo - Game Boy/Game Boy Camera Gold (USA) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+cam/pocket-camera	3600	$NOINTRO/Nintendo - Game Boy/Pocket Camera (Japan) (Rev 1) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+cam/game-boy-camera-shoot	2090	$NOINTRO/Nintendo - Game Boy/Game Boy Camera (USA, Europe) (SGB Enhanced).zip	--boot real --input $INPUTS/camera-shoot.txt
+tama5/tamagotchi	3600	$NOINTRO/Nintendo - Game Boy/Game de Hakken!! Tamagotchi - Osutchi to Mesutchi (Japan) (SGB Enhanced).zip	--input $INPUTS/poke.txt
+mbc6/net-de-get	3600	$NOINTRO/Nintendo - Game Boy Color/Net de Get - Minigame @ 100 (Japan).zip	--machine cgb --input $INPUTS/poke.txt
+mbc7/command-master	3600	$NOINTRO/Nintendo - Game Boy Color/Command Master (Japan).zip	--machine cgb --input $INPUTS/poke.txt
+mbc7/kirby-tilt-n-tumble	3600	$NOINTRO/Nintendo - Game Boy Color/Kirby - Tilt 'n' Tumble (USA).zip	--machine cgb --input $INPUTS/poke.txt
+mbc7/korokoro-kirby	3600	$NOINTRO/Nintendo - Game Boy Color/Korokoro Kirby (Japan).zip	--machine cgb --input $INPUTS/poke.txt
