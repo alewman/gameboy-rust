@@ -7,7 +7,7 @@
 //! hardware by themselves. A test named `assumed` holds a choice of this board that no source
 //! gives. `scripts/seeded_faults.py` judges the `chip:` faults with this file.
 
-use gameboy_rust::cartridge::tama5::{Clock, TAMA5_TRAILER};
+use gameboy_rust::cartridge::tama5::{Clock, TAMA5_TAG, TAMA5_TRAILER};
 use gameboy_rust::cartridge::{Mapper, Tama5};
 use gameboy_rust::{load_cartridge, Cartridge, Clock as Time, GameBoy, DMG_B};
 
@@ -436,4 +436,35 @@ fn a_state_carries_every_field() {
     assert_eq!(other.hw.cartridge.ram, wanted_ram);
     let st = other.save_state();
     assert!(other.load_state(&st[..st.len() - 1]).is_err());
+    // the clock counting (true at power-on, false in the stopped cart above) is carried too
+    let running = used();
+    let wanted = format!("{:?}", running.mapper);
+    let state = board(running).save_state();
+    let mut twin = board(locked());
+    twin.load_state(&state).unwrap();
+    assert_eq!(format!("{:?}", twin.hw.cartridge.mapper), wanted);
+}
+
+/// Rust-only, for the load rules the reference's tests do not reach: a saved clock is masked by
+/// WIRED as a written one is, its two switches each their bit, and its phase wraps in a second.
+#[test]
+fn a_saved_clock_is_masked_and_its_bytes_are_where_the_layout_says() {
+    for (switches, counting, alarm_on) in [(0b01u8, true, false), (0b10, false, true)] {
+        let mut cart = tama5();
+        let mut trailer = TAMA5_TAG.to_vec();
+        trailer.push(switches);
+        let mut pages = vec![0xFFu8; 4 * 13];
+        pages[13 + 0xA] = 0xFE; // WIRED[1][$A] is bit 0: 0xFE & 1 = 0
+        trailer.extend_from_slice(&pages);
+        trailer.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+        let mut data = vec![0u8; 32];
+        data.extend_from_slice(&trailer);
+        assert!(cart.load_ram(&data, 0));
+        let c = clock(&cart);
+        assert_eq!(c.counting, counting);
+        assert_eq!(c.alarm_on, alarm_on);
+        assert_eq!(c.read(0, 0), 15);
+        assert_eq!(c.read(1, 0xA), 0);
+        assert_eq!(c.phase, 4_194_304 - 1); // 0xFFFFFFFF % SECOND_T
+    }
 }
