@@ -1474,8 +1474,8 @@ fn a_state_goes_on_where_it_was(stopped: bool) {
     other.load_state(&saved).unwrap();
     assert_eq!(other.save_state(), gb.save_state());
     assert_eq!(
-        serde_json::to_value(&other.hw.cartridge.mapper).unwrap(),
-        serde_json::to_value(&gb.hw.cartridge.mapper).unwrap()
+        format!("{:?}", other.hw.cartridge.mapper),
+        format!("{:?}", gb.hw.cartridge.mapper)
     );
     assert_eq!(other.hw.cartridge.ram, gb.hw.cartridge.ram);
     assert_eq!(other.hw.cartridge.header, gb.hw.cartridge.header);
@@ -1516,19 +1516,13 @@ fn a_state_carries_every_field() {
     let mut gb = board(cart);
     gb.hw.cartridge.tick_to(t);
     let fresh = board(camera());
-    let wanted = serde_json::to_value(&gb.hw.cartridge.mapper).unwrap();
-    assert_ne!(
-        wanted,
-        serde_json::to_value(&fresh.hw.cartridge.mapper).unwrap()
-    );
+    let wanted = format!("{:?}", gb.hw.cartridge.mapper);
+    assert_ne!(wanted, format!("{:?}", fresh.hw.cartridge.mapper));
     let wanted_ram = gb.hw.cartridge.ram.clone();
     let state = gb.save_state();
     let mut other = board(camera());
     other.load_state(&state).unwrap();
-    assert_eq!(
-        serde_json::to_value(&other.hw.cartridge.mapper).unwrap(),
-        wanted
-    );
+    assert_eq!(format!("{:?}", other.hw.cartridge.mapper), wanted);
     assert_eq!(other.hw.cartridge.ram, wanted_ram);
     let st = other.save_state();
     assert!(other.load_state(&st[..st.len() - 1]).is_err());
@@ -1554,8 +1548,8 @@ fn a_copy_of_the_board_carries_the_chip() {
     let mut twin = board(camera());
     twin.load_state(&state).unwrap();
     assert_eq!(
-        serde_json::to_value(&twin.hw.cartridge.mapper).unwrap(),
-        serde_json::to_value(&gb.hw.cartridge.mapper).unwrap()
+        format!("{:?}", twin.hw.cartridge.mapper),
+        format!("{:?}", gb.hw.cartridge.mapper)
     );
     assert_eq!(twin.hw.cartridge.ram, gb.hw.cartridge.ram);
     twin.hw.cartridge.ram[0] ^= 1;
