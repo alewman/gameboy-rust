@@ -1623,7 +1623,8 @@ impl Hw {
         } else if low == 0x52 {
             self.hdma_src = (self.hdma_src & 0xFF00) | (value & 0xF0);
         } else if low == 0x53 {
-            self.hdma_dst = (self.hdma_dst & 0x00F0) | ((value & 0x1F) << 8);
+            // bits 7-5 choose no address, but the counter keeps them (`hdma_run`)
+            self.hdma_dst = (self.hdma_dst & 0x00F0) | (value << 8);
         } else {
             self.hdma_dst = (self.hdma_dst & 0xFF00) | (value & 0xF0);
         }
@@ -1633,6 +1634,10 @@ impl Hw {
     /// blocks minus one. Clearing bit 7 while an HBlank transfer runs stops it. An HBlank
     /// transfer armed in mode 0 runs its first block at once, also with the LCD off, where no
     /// further HBlank comes (SameSuite `hdma_lcd_off`, `gdma_addr_mask`).
+    ///
+    /// A write that stops a transfer sets the length all the same, and $FF55 then reads the
+    /// value written with bit 7 set (OBSERVED: SameBoy). Pan Docs says it reads the blocks that
+    /// remained; no test program we have decides (docs/undocumented-behavior.md).
     fn hdma_control(&mut self, value: u8) {
         self.hdma_blocks = (value & 0x7F) as u32 + 1;
         if value & 0x80 == 0 && self.hdma_hblank {
@@ -1649,8 +1654,14 @@ impl Hw {
 
     /// Run the armed transfer's current block with the CPU stopped: 16 bytes at one byte per
     /// 2 dots (SameBoy `GB_hdma_run`: one M-cycle of start-up, 8 M-cycles a block at single
-    /// speed, 16 at double). A general-purpose transfer runs every block back to back; an
-    /// HBlank one a block per HBlank.
+    /// speed, 16 at double). A general-purpose transfer runs every block back to back; an HBlank
+    /// one a block per HBlank.
+    ///
+    /// The destination counts in 16 bits: past $9FFF it goes on at $8000, past $FFFF the
+    /// transfer ends with blocks left (TEST ROM: Gambatte dma_dst_wrap_1 and _2, $DFF0 and
+    /// $FFF0; Pan Docs: "if the destination address overflows, the transfer stops"). That $9FF0
+    /// does as $DFF0 is inferred from the counter; no test ROM here has it (OBSERVED: SameBoy).
+    /// $FF55 after a stop reads what was left with bit 7 set (OBSERVED: SameBoy).
     fn hdma_run(&mut self, cpu: &mut Sm83) {
         let dma_dots = if self.double_speed { 4 } else { 2 }; // units a byte takes: 4 make an M-cycle
         self.hdma_due = false;
@@ -1672,8 +1683,10 @@ impl Hw {
                 self.hdma_dst = (self.hdma_dst + 1) & 0xFFFF;
             }
             self.hdma_blocks -= 1;
-            if self.hdma_blocks == 0 {
+            if self.hdma_blocks == 0 || self.hdma_dst == 0 {
+                // done, or past $FFFF
                 self.hdma_hblank = false;
+                break;
             }
             if self.hdma_hblank {
                 break;
