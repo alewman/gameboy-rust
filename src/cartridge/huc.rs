@@ -356,7 +356,7 @@ impl Huc3 {
     /// The trailer of a save of this class; anything else is bare RAM (the clock then starts from
     /// day 0).
     pub fn load_trailer(&mut self, trailer: &[u8]) {
-        if trailer.len() >= HUC3_TRAILER && trailer.starts_with(&HUC3_TAG) {
+        if trailer.len() == HUC3_TRAILER && trailer.starts_with(&HUC3_TAG) {
             let packed = &trailer[HUC3_TAG.len()..HUC3_TRAILER - 4];
             for (i, b) in packed.iter().enumerate() {
                 self.memory[2 * i] = b & 0x0F;

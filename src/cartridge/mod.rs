@@ -18,6 +18,7 @@ use serde::{Deserialize, Serialize};
 
 pub use header::{parse_header, Board, Header};
 pub use huc::{Huc1, Huc3};
+use huc::{HUC3_TAG, HUC3_TRAILER};
 
 /// The MBC3 timer's time source, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -517,34 +518,40 @@ impl Cartridge {
         }
     }
 
-    pub fn load_ram(&mut self, data: &[u8], t: u64) {
-        let n = data.len().min(self.ram.len());
+    /// Take a save file's bytes, as many as there is RAM for. False when the file is not this
+    /// cartridge's save, too short, too long or with a part not understood: saving over it
+    /// would then lose something, so the host should keep it (`frontend.Console`).
+    pub fn load_ram(&mut self, data: &[u8], t: u64) -> bool {
         let ram_len = self.ram.len();
-        self.ram[..n].copy_from_slice(&data[..n]);
-        if let Mapper::Huc3(m) = &mut self.mapper {
-            m.load_trailer(&data[n..]);
-        }
-        if let Mapper::Mbc3(m) = &mut self.mapper {
-            if self.header.has_timer && data.len() >= ram_len + RTC_TRAILER {
-                let raw = &data[ram_len..ram_len + RTC_TRAILER];
-                let words: Vec<i64> = (0..40)
-                    .step_by(4)
-                    .map(|i| u32::from_le_bytes(raw[i..i + 4].try_into().unwrap()) as i64)
-                    .collect();
-                for i in 0..5 {
-                    m.live[i] = words[i] & 0xFF;
-                    m.latched[i] = words[5 + i];
-                }
-                let saved_at = u64::from_le_bytes(raw[40..48].try_into().unwrap()) as f64;
-                m.stamp = m.now(t);
-                m.frozen = 0.0;
-                if !m.halted() {
-                    // the battery kept it running while the console was off
-                    m.stamp -= (m.stamp - saved_at).max(0.0);
-                    m.advance(t);
+        let mut size = data.len();
+        if matches!(self.mapper, Mapper::Mbc3(_)) && self.header.has_timer {
+            // RAM with or without a clock trailer of either length. The trailer is found by the
+            // file's size, over this RAM's or over a multiple of 8 KiB, so that a file for
+            // another RAM size gives its clock and never puts it into the RAM.
+            for length in RTC_TRAILERS {
+                if size == ram_len + length || size % 0x2000 == length {
+                    if let Mapper::Mbc3(m) = &mut self.mapper {
+                        m.load_clock(&data[size - length..size], t);
+                    }
+                    size -= length;
+                    break;
                 }
             }
         }
+        let n = size.min(ram_len);
+        self.ram[..n].copy_from_slice(&data[..n]);
+        let fits = size == ram_len;
+        if let Mapper::Huc3(m) = &mut self.mapper {
+            // A save of this class, or bare RAM (the clock then starts from day 0).
+            let trailer = &data[n..];
+            let huc_fits = data.len() >= ram_len;
+            if trailer.len() == HUC3_TRAILER && trailer.starts_with(&HUC3_TAG) {
+                m.load_trailer(trailer);
+                return huc_fits;
+            }
+            return huc_fits && trailer.is_empty();
+        }
+        fits
     }
 }
 
@@ -613,7 +620,11 @@ pub struct Mbc2 {
     pub romb: usize,
 }
 
+/// the clock after the RAM in a save file (DOC: BGB's rtcsave page): five live registers and five
+/// latched ones, four bytes each, then the time of the save in eight bytes, or in four (old VBA)
+pub const RTC_TRAILERS: [usize; 2] = [48, 44];
 pub const RTC_TRAILER: usize = 48;
+pub const CLOCK_BITS: [u32; 5] = [0x3F, 0x3F, 0x1F, 0xFF, 0xC1]; // the bits each clock register has
 
 /// MBC3 with an optional real-time clock (Pan Docs MBC3.md; rtc3test and MBC3-Tester are
 /// detectors only: gameboy-python docs/cartridge.md).
@@ -734,12 +745,38 @@ impl Mbc3 {
         self.live
     }
 
+    /// RAM with or without a clock trailer. The trailer is found by the file's size, over this
+    /// RAM's or over a multiple of 8 KiB, so that a file for another RAM size gives its clock
+    /// and never puts it into the RAM.
+    fn load_clock(&mut self, trailer: &[u8], t: u64) {
+        let words: Vec<u32> = (0..40)
+            .step_by(4)
+            .map(|i| u32::from_le_bytes(trailer[i..i + 4].try_into().unwrap()))
+            .collect();
+        for i in 0..5 {
+            self.live[i] = (words[i] & CLOCK_BITS[i]) as i64;
+            self.latched[i] = (words[5 + i] & CLOCK_BITS[i]) as i64;
+        }
+        let saved_at = trailer[40..]
+            .iter()
+            .rev()
+            .fold(0u64, |acc, &b| (acc << 8) | b as u64);
+        self.stamp = self.now(t);
+        self.frozen = 0.0;
+        if !self.halted() {
+            // the battery kept it running while the console was off
+            self.stamp -= (self.stamp - saved_at as f64).max(0.0);
+            self.advance(t);
+        }
+    }
+
     fn set_register(&mut self, register: usize, value: u8, t: u64) {
         self.advance(t);
         let value = value as i64;
         if register == 0x08 {
             self.live[0] = value & 0x3F;
-            self.stamp = self.now(t); // a seconds write restarts the sub-second counter
+            self.stamp = self.now(t); // a seconds write restarts the sub-second counter,
+            self.frozen = 0.0; // a halted one's too (OBSERVED: SameBoy)
         } else if register == 0x09 {
             self.live[1] = value & 0x3F;
         } else if register == 0x0A {

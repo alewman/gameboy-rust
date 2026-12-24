@@ -135,10 +135,13 @@ fn huc1_ram_cannot_be_switched_off() {
 fn huc1_infrared_register_replaces_the_ram() {
     let mut cart = huc1();
     cart.write(0xA000, 0x77, 0);
+    cart.write(0xB000, 0x55, 0);
+    let before = cart.ram.clone();
     cart.write(0x1FFF, 0x0E, 0);
     assert_eq!(cart.read(0xA000, 0), Some(0xC0));
     assert_eq!(cart.read(0xBFFF, 0), Some(0xC0));
     cart.write(0xB000, 0x01, 0);
+    assert_eq!(cart.ram, before); // the write went to the transmitter alone
     assert!(h1(&mut cart).ir_led);
     assert_eq!(cart.read(0xA000, 0), Some(0xC0)); // it does not see its own light
     cart.write(0xB000, 0x00, 0);
@@ -147,18 +150,7 @@ fn huc1_infrared_register_replaces_the_ram() {
     assert_eq!(cart.read(0xA000, 0), Some(0xC1));
     cart.write(0x0000, 0x00, 0);
     assert_eq!(cart.read(0xA000, 0), Some(0x77));
-    assert_eq!(cart.read(0xB000, 0), Some(0));
-}
-
-/// Not the reference's: its test above writes 1 and then 0 to one address, so a write that reached
-/// the RAM as well would leave the 0 it looks for (a seeded fault got through on it).
-#[test]
-fn huc1_infrared_write_leaves_the_ram() {
-    let mut cart = huc1();
-    cart.write(0x0000, 0x0E, 0);
-    cart.write(0xB000, 0x01, 0);
-    cart.write(0x0000, 0x00, 0);
-    assert_eq!(cart.read(0xB000, 0), Some(0));
+    assert_eq!(cart.read(0xB000, 0), Some(0x55));
 }
 
 #[test]
@@ -436,11 +428,47 @@ fn huc3_takes_a_save_of_bare_ram() {
     // or another emulator's trailer
     for trailer in [vec![], vec![0x22; 17], vec![0x22; HUC3_TRAILER]] {
         let mut data = vec![0x11u8; 0x8000];
+        let bare = trailer.is_empty();
         data.extend(trailer);
-        cart.load_ram(&data, 0);
+        assert_eq!(cart.load_ram(&data, 0), bare);
         assert_eq!(cart.ram, [0x11; 0x8000]);
         assert_eq!(h3(&mut cart).memory, h3(&mut huc3()).memory);
         assert_eq!(h3(&mut cart).phase, 0);
+    }
+}
+
+#[test]
+fn huc3_knows_its_own_save_file() {
+    let mut cart = huc3();
+    let data = cart.save_ram(0).unwrap();
+    assert!(cart.load_ram(&data, 0));
+    let mut longer = data.clone();
+    longer.push(0);
+    for other in [
+        &data[1..],
+        &longer[..],
+        &data[..data.len() - 1],
+        &data[..0x2000],
+    ] {
+        assert!(!cart.load_ram(other, 0));
+    }
+}
+
+#[test]
+fn huc3_moved_to_a_second_board() {
+    // The host brings the clock up to the old board's time first; without that the time since
+    // the last command is lost, a limit docs/cartridge.md states.
+    for (told, minutes) in [(true, 5), (false, 2)] {
+        let mut cart = huc3();
+        cart.tick_to(0);
+        let old_t = 3 * MINUTE_T; // three minutes in which the game gives no command
+        if told {
+            cart.tick_to(old_t);
+        }
+        let mut gb = GameBoy::new(cart, DMG_B, None).unwrap();
+        assert!(gb.hw.t < MINUTE_T);
+        gb.hw.cartridge.tick_to(2 * MINUTE_T);
+        assert_eq!(h3(&mut gb.hw.cartridge).clock_minutes(), minutes);
     }
 }
 
@@ -726,6 +754,152 @@ fn mmm01_the_menu_ends_the_image_whatever_its_size() {
         (cart.read(0x0000, 0), cart.read(0x4000, 0)),
         (Some(0x22), Some(0x33))
     );
+}
+
+// -- the MBC3 clock's save and registers ----------------------------------------------------
+
+const CLOCK_SECOND: u64 = 4_194_304;
+
+fn mbc3(clock: Clock) -> Cartridge {
+    let mut rom = vec![0u8; 0x8000];
+    rom[0x147] = 0x10; // MBC3+TIMER+RAM+BATTERY
+    rom[0x148] = 0;
+    rom[0x149] = 3;
+    load_cartridge(&rom, clock).expect("mbc3")
+}
+
+fn read_clock(cart: &mut Cartridge, register: u8, t: u64) -> i64 {
+    cart.write(0x6000, 0, t);
+    cart.write(0x6000, 1, t);
+    cart.write(0x4000, register, t);
+    cart.read(0xA000, t).unwrap() as i64
+}
+
+const CLOCK: [u32; 10] = [1, 2, 3, 4, 0, 5, 6, 7, 8, 1]; // live, then latched
+
+fn trailer(words: [u32; 10], saved_at: u64, length: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    for w in words {
+        out.extend_from_slice(&w.to_le_bytes());
+    }
+    let bytes = saved_at.to_le_bytes();
+    out.extend_from_slice(&bytes[..length - 40]);
+    out
+}
+
+/// The latched registers, then the running ones.
+fn clocks(cart: &mut Cartridge, t: u64) -> Vec<i64> {
+    cart.write(0x0000, 0x0A, t);
+    let mut shown = Vec::new();
+    for _ in 0..2 {
+        for register in 0x08..=0x0C {
+            cart.write(0x4000, register, t);
+            shown.push(cart.read(0xA000, t).unwrap() as i64);
+        }
+        cart.write(0x6000, 1, t);
+    }
+    shown
+}
+
+/// 0.9 s into a second when halted: a write of the seconds alone forgets it.
+fn mbc3_seconds_written_while_halted_start_a_whole_second(register: u16, first: i64) {
+    let mut cart = mbc3(Clock::Board);
+    assert!(matches!(cart.mapper, Mapper::Mbc3(_)));
+    cart.write(0x0000, 0x0A, 0);
+    let mut t = 0u64; // the clock starts at 0.0 s on the board's time
+    t += 3_774_874; // 0.9 s
+    for (select, value, wait) in [
+        (0x0Cu16, 0x40u8, 5 * CLOCK_SECOND),
+        (register, 0, 5 * CLOCK_SECOND),
+        (0x0C, 0x00, 838_861),
+    ] {
+        cart.write(0x4000, select as u8, t);
+        cart.write(0xA000, value, t);
+        t += wait;
+    }
+    assert_eq!(read_clock(&mut cart, 0x08, t), first);
+    t += 3_145_728; // 0.75 s: 0.95 s after the release
+    assert_eq!(read_clock(&mut cart, 0x08, t), first);
+    t += 419_430;
+    assert_eq!(read_clock(&mut cart, 0x08, t), 1);
+}
+cases!(mbc3_seconds_written_while_halted_start_a_whole_second:
+    mbc3_seconds_written_while_halted_start_a_whole_second_seconds(0x08, 0),
+    mbc3_seconds_written_while_halted_start_a_whole_second_minutes(0x09, 1),
+);
+
+/// RAM with or without a clock trailer of any size: the trailer is found by the file's size.
+fn mbc3_takes_the_clock_of_a_file_of_any_ram_size(ram: usize, length: usize) {
+    let mut cart = mbc3(Clock::Board);
+    let t = 160 * CLOCK_SECOND;
+    let mut data = vec![0x07u8; ram];
+    data.extend(trailer(CLOCK, 100, length));
+    let fits = cart.load_ram(&data, t);
+    assert_eq!(fits, ram == 0x8000);
+    let mut wanted = vec![0x07u8; ram.min(0x8000)];
+    wanted.resize(0x8000, 0);
+    assert_eq!(cart.ram, wanted);
+    assert_eq!(clocks(&mut cart, t), [5, 6, 7, 8, 1, 1, 3, 3, 4, 0]); // and a minute on
+}
+cases!(mbc3_takes_the_clock_of_a_file_of_any_ram_size:
+    mbc3_clock_its_ram_48(0x8000, 48), mbc3_clock_its_ram_44(0x8000, 44),
+    mbc3_clock_less_ram_48(0x2000, 48), mbc3_clock_less_ram_44(0x2000, 44),
+    mbc3_clock_more_ram_48(0x10000, 48), mbc3_clock_more_ram_44(0x10000, 44),
+);
+
+fn mbc3_with_2_kib_knows_its_own_save(length: usize) {
+    let mut rom = vec![0u8; 0x8000];
+    rom[0x147] = 0x10;
+    rom[0x149] = 1;
+    let mut cart = load_cartridge(&rom, Clock::Board).unwrap();
+    let t = 160 * CLOCK_SECOND;
+    let mut data = vec![0x07u8; 0x800];
+    data.extend(trailer(CLOCK, 100, length));
+    assert!(cart.load_ram(&data, t));
+    assert_eq!(cart.ram, [0x07; 0x800]);
+    assert_eq!(clocks(&mut cart, t)[..5], [5, 6, 7, 8, 1]);
+}
+cases!(mbc3_with_2_kib_knows_its_own_save:
+    mbc3_with_2_kib_knows_its_own_save_48(48), mbc3_with_2_kib_knows_its_own_save_44(44),
+);
+
+#[test]
+fn mbc3_a_damaged_clock_has_only_the_bits_there_are() {
+    let mut cart = mbc3(Clock::Board);
+    let mut data = vec![0u8; 0x8000];
+    data.extend(trailer([0xFFFFFFFF; 10], 100, 48));
+    assert!(cart.load_ram(&data, 100 * CLOCK_SECOND));
+    assert_eq!(
+        clocks(&mut cart, 100 * CLOCK_SECOND),
+        [0x3F, 0x3F, 0x1F, 0xFF, 0xC1, 0x3F, 0x3F, 0x1F, 0xFF, 0xC1]
+    );
+}
+
+#[test]
+fn mbc3_files_that_are_not_its_save() {
+    let mut cart = mbc3(Clock::Board);
+    let t = 0;
+    assert!(cart.load_ram(&vec![0x01u8; 0x8000], t)); // bare RAM: nothing would be lost
+    for size in [
+        0usize,
+        0x2000,
+        0x7FFF,
+        0x8001,
+        0x8000 + 47,
+        0x8000 + 49,
+        0x10000,
+    ] {
+        assert!(!cart.load_ram(&vec![0x02u8; size], t), "{size}");
+        assert_eq!(cart.ram.len(), 0x8000);
+    }
+    assert_eq!(clocks(&mut cart, t), [0i64; 10]);
+    let mut rom = vec![0u8; 0x8000];
+    rom[0x147] = 0x13; // no clock: a trailer means nothing to it
+    rom[0x149] = 3;
+    let mut plain = load_cartridge(&rom, Clock::Board).unwrap();
+    let mut data = vec![0u8; 0x8000];
+    data.extend(trailer(CLOCK, 100, 48));
+    assert!(!plain.load_ram(&data, t));
 }
 
 // -- the command line, and what a host saves ---------------------------------------------
