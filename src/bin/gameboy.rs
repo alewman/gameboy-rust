@@ -96,7 +96,7 @@ fn main() {
         std::process::exit(if result.passed { 0 } else { 1 });
     }
     for _ in 0..frames {
-        gb.run_frames(1, 50_000_000);
+        gb.run_frames(1);
     }
     let text: String = gb.hw.serial.output.iter().map(|&b| b as char).collect();
     if !text.is_empty() {

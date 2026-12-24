@@ -129,7 +129,7 @@ pub const VRAM_FLAG_ROMS: [&str; 2] = ["ppu_spritex_vs_scx.gb", "004-tima_boot_p
 /// Run a GBMicrotest ROM for a few frames and read $FF82 (or, for a `VRAM_FLAG_ROMS` ROM, the
 /// flag at $8000).
 pub fn run_microtest(gb: &mut GameBoy, frames: u64, vram_flag: bool) -> RomResult {
-    gb.run_frames(frames, 50_000_000);
+    gb.run_frames(frames);
     if vram_flag {
         let flag = gb.peek(0x8000);
         return result(

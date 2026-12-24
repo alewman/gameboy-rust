@@ -28,7 +28,7 @@ use crate::cartridge::Cartridge;
 use crate::dma::{bus_of, Bus as DmaBus};
 use crate::joypad::Joypad;
 use crate::link::Link;
-use crate::machines::{Fea0Read, Machine, DMG_B};
+use crate::machines::{Fea0Read, Machine, DMG_B, DOTS_PER_FRAME};
 use crate::ppu::Tap;
 use crate::ppu::{self, OamBugKind, Ppu};
 use crate::serial::Serial;
@@ -539,13 +539,15 @@ impl GameBoy {
         self.cpu.step(&mut self.hw)
     }
 
-    /// Run until the PPU has completed `frames` more VBlanks.
-    pub fn run_frames(&mut self, frames: u64, max_steps: u64) {
-        let target = self.hw.ppu.frames + frames;
-        let mut steps = 0;
-        while self.hw.ppu.frames < target && steps < max_steps {
-            self.step();
-            steps += 1;
+    /// Run `frames` frames. Each ends when the PPU completes a picture (VBlank); with the LCD
+    /// off none comes, and a frame is then `DOTS_PER_FRAME` T-cycles of time.
+    pub fn run_frames(&mut self, frames: u64) {
+        for _ in 0..frames {
+            let before = self.hw.ppu.frames;
+            let end = self.hw.t + DOTS_PER_FRAME as u64;
+            while self.hw.ppu.frames == before && self.hw.t < end {
+                self.step();
+            }
         }
     }
 

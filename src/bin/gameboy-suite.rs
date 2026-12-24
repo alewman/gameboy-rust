@@ -424,19 +424,19 @@ fn pictures() {
     let report = |name: &str, bad: usize| println!("{name}: {bad} pixels differ");
     // dmg-acid2 from skip-boot, 30 frames
     let mut gb = board(&g.join("dmg-acid2/dmg-acid2.gb"), DMG_B, None);
-    gb.run_frames(30, 50_000_000);
+    gb.run_frames(30);
     let (want, _, _) = read_shades(&g.join("dmg-acid2/dmg-acid2-dmg.png")).unwrap();
     report("dmg-acid2", diff_count(&shades(&gb), &want));
     // halt_bug, 600 frames
     let mut gb = board(&g.join("blargg/halt_bug.gb"), DMG_B, None);
-    gb.run_frames(600, 50_000_000);
+    gb.run_frames(600);
     let (want, _, _) = read_shades(&g.join("blargg/halt_bug-dmg-cgb.png")).unwrap();
     report("halt_bug", diff_count(&shades(&gb), &want));
     // strikethrough, 60 frames
     let path = g.join("strikethrough/strikethrough.gb");
     if path.exists() {
         let mut gb = board(&path, DMG_B, None);
-        gb.run_frames(60, 50_000_000);
+        gb.run_frames(60);
         let (want, _, _) = read_shades(&g.join("strikethrough/strikethrough-dmg.png")).unwrap();
         report("strikethrough", diff_count(&shades(&gb), &want));
     }

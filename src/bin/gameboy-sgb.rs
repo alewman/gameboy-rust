@@ -110,7 +110,7 @@ fn main() {
     let mut gb = GameBoy::new(cart, m, find_boot(&boot, &machine_key)).expect("board");
     gb.attach_sgb(GREY_RAMP).expect("Super Game Boy");
     for frame in 1..=frames {
-        gb.run_frames(1, 50_000_000);
+        gb.run_frames(1);
         if let Some(k) = every {
             if frame % k == 0 {
                 std::fs::create_dir_all(&out_dir).expect("out dir");

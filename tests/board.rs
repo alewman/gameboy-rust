@@ -42,7 +42,7 @@ fn header_of_the_program() {
 fn serial_output_counts() {
     let cart = load_cartridge(&program(), Clock::Board).unwrap();
     let mut gb = GameBoy::new(cart, DMG_B, None).unwrap();
-    gb.run_frames(20, 10_000_000);
+    gb.run_frames(20);
     let out = &gb.hw.serial.output;
     assert!(
         out.len() > 10,
@@ -65,14 +65,14 @@ fn save_state_round_trip() {
             )
         };
         let mut a = make().unwrap();
-        a.run_frames(5, 10_000_000);
+        a.run_frames(5);
         let state = a.save_state();
         // a new console loaded from the state goes on exactly as the one that saved it, APU
         // included
         let mut c = make().unwrap();
         c.load_state(&state).unwrap();
         for gb in [&mut a, &mut c] {
-            gb.run_frames(5, 10_000_000);
+            gb.run_frames(5);
         }
         assert_eq!(a.save_state(), c.save_state());
         assert_eq!(a.hw.serial.output, c.hw.serial.output);
@@ -111,6 +111,69 @@ fn line(ly: u8) -> Vec<u8> {
 }
 
 const END: [u8; 2] = [0x18, 0xFE];
+
+// -- run_frames ------------------------------------------------------------------------------
+
+#[test]
+fn a_frame_with_the_lcd_off_is_a_frame_of_time() {
+    let ends: [(&str, &[u8]); 4] = [
+        ("loop", &END),
+        ("halt", &[0xF3, 0x76]),
+        ("stop", &[0x10, 0x00]),
+        ("locked", &[0xD3]),
+    ];
+    for machine_key in ["dmg-b", "cgb"] {
+        for (name, end) in ends {
+            let mut program = line(144);
+            program.extend(ldh(0x40, 0x00));
+            program.extend_from_slice(end);
+            let mut gb = board(&program, machine_key);
+            gb.run_frames(2);
+            let pictures = gb.hw.ppu.frames;
+            assert!(
+                !gb.hw.ppu.lcd_on(),
+                "{machine_key} {name}: the LCD is still on"
+            );
+            for count in [1u64, 3] {
+                let start = gb.hw.t;
+                gb.run_frames(count);
+                let elapsed = gb.hw.t - start;
+                assert!(
+                    count * FRAME <= elapsed && elapsed < count * (FRAME + 32),
+                    "{machine_key} {name}: {count} frames took {elapsed} T"
+                );
+            }
+            assert_eq!(gb.hw.ppu.frames, pictures, "{machine_key} {name}");
+        }
+    }
+}
+
+#[test]
+fn a_frame_with_the_lcd_on_ends_at_its_vblank() {
+    let mut gb = board(&END, "cgb");
+    gb.run_frames(1);
+    for count in [1u64, 1, 5] {
+        let (frames, start) = (gb.hw.ppu.frames, gb.hw.t);
+        gb.run_frames(count);
+        assert_eq!(gb.hw.ppu.frames, frames + count);
+        let ly = gb.hw.ppu.read_ly();
+        assert!(ly == 0x90 || ly == 0x8F, "LY {ly:#04x}");
+        let elapsed = gb.hw.t - start;
+        let want = count * FRAME;
+        assert!(
+            elapsed.abs_diff(want) < 32,
+            "{count} frames took {elapsed} T, want {want}"
+        );
+    }
+    let vblank = gb.hw.t;
+    while gb.hw.t < vblank + 30000 {
+        gb.step();
+    }
+    // from the middle of a picture: to its VBlank, not a whole frame on
+    gb.run_frames(1);
+    let elapsed = gb.hw.t - vblank;
+    assert!(elapsed.abs_diff(FRAME) < 32, "{elapsed} T, want {FRAME}");
+}
 
 // -- VRAM DMA --------------------------------------------------------------------------------
 

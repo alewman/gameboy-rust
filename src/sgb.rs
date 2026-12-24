@@ -14,7 +14,9 @@
 //! ```ignore
 //! let mut gb = GameBoy::new(cartridge, machine("sgb").unwrap(), boot_rom)?;
 //! gb.attach_sgb(GREY_RAMP)?;     // takes the joypad and PPU taps; nothing else changes
-//! gb.run_frames(600, u64::MAX);
+//! while gb.hw.ppu.frames < 600 { // to the 600th picture
+//!     gb.run_frames(1);          // to the next VBlank, or a frame of time with the LCD off
+//! }
 //! let words = gb.hw.sgb.as_ref().unwrap().render(); // 256 x 224 SNES colours (BGR555)
 //! ```
 //!

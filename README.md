@@ -70,12 +70,12 @@ fn main() {
     let cartridge = load_cartridge(&rom, Clock::Wall).expect("cartridge");
     let mut gb = GameBoy::new(cartridge, DMG_B, None).expect("board"); // None: no boot ROM
     for _ in 0..60 {
-        gb.run_frames(1, 50_000_000); // one picture; the second number caps the instructions
+        gb.run_frames(1); // to the next VBlank, or 70,224 T with the LCD off
     }
     assert_eq!(gb.hw.ppu.frames, 60);
     assert_eq!(gb.hw.ppu.frame.len(), 160 * 144); // the last finished picture
     let state = gb.save_state(); // the whole console except the cartridge ROM
-    gb.run_frames(1, 50_000_000);
+    gb.run_frames(1);
     gb.load_state(&state).expect("state");
     assert_eq!(gb.hw.ppu.frames, 60); // back where the state was taken
 }

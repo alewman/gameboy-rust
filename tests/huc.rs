@@ -538,11 +538,11 @@ fn a_copied_board_goes_on_the_same() {
     rom[0x150..0x150 + code.len()].copy_from_slice(&code);
     let mut gb = board(load(&rom));
     h3(&mut gb.hw.cartridge).phase = MINUTE_T - FRAME_T; // the minute ends one frame on
-    gb.run_frames(1, 50_000_000);
+    gb.run_frames(1);
     let mut twin = board(load(&rom));
     twin.load_state(&gb.save_state()).unwrap();
     for b in [&mut gb, &mut twin] {
-        b.run_frames(3, 50_000_000);
+        b.run_frames(3);
     }
     assert_eq!(h3(&mut gb.hw.cartridge).clock_minutes(), 1);
     assert_eq!(fields(&gb.hw.cartridge), fields(&twin.hw.cartridge));
@@ -714,8 +714,8 @@ fn the_console_saves_the_clock_up_to_now() {
     let rom = image(0xFE, 64, 3);
     let mut gb = board(load(&rom));
     h3(&mut gb.hw.cartridge).phase = MINUTE_T - FRAME_T;
-    gb.run_frames(1, 50_000_000);
-    gb.run_frames(1, 50_000_000);
+    gb.run_frames(1);
+    gb.run_frames(1);
     let t = gb.hw.t;
     let data = gb.hw.cartridge.save_ram(t).unwrap();
     let mut again = load(&rom);

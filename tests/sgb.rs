@@ -580,15 +580,15 @@ fn board_save_state_carries_the_sgb() {
     let mut gb = sgb_machine();
     command(&mut gb, 0x00, &le(&[0x1111, 2, 3, 4, 5, 6, 7]));
     command(&mut gb, 0x11, b"\x03");
-    gb.run_frames(3, 1_000_000);
+    gb.run_frames(3);
     let state = gb.save_state();
     let cart = load_cartridge(&cartridge(0x03, 0x33), Clock::Board).unwrap();
     let mut other = GameBoy::new(cart, machine("sgb").unwrap(), None).unwrap();
     other.load_state(&state).unwrap();
     assert!(other.hw.ppu.taps);
     assert_eq!(other.sgb_save_state(), gb.sgb_save_state());
-    gb.run_frames(2, 1_000_000);
-    other.run_frames(2, 1_000_000);
+    gb.run_frames(2);
+    other.run_frames(2);
     assert_eq!(other.sgb_save_state(), gb.sgb_save_state());
 }
 
