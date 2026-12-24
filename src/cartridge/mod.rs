@@ -15,6 +15,7 @@ pub mod header;
 pub mod huc;
 pub mod mbc6;
 pub mod mbc7;
+pub mod tama5;
 
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +25,8 @@ use huc::{HUC3_TAG, HUC3_TRAILER};
 pub use mbc6::Mbc6;
 use mbc6::{MBC6_TAG, MBC6_TRAILER};
 pub use mbc7::Mbc7;
+pub use tama5::Tama5;
+use tama5::{TAMA5_TAG, TAMA5_TRAILER};
 
 /// The MBC3 timer's time source, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -47,6 +50,7 @@ pub enum Mapper {
     Huc3(Huc3),
     Mbc6(Mbc6),
     Mbc7(Mbc7),
+    Tama5(Tama5),
 }
 
 /// A cartridge: a ROM, optional RAM, and its mapper (the reference's `Cartridge`, whose plain
@@ -106,6 +110,7 @@ pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
         Board::Mbc5 => Cartridge::mbc5(rom, header),
         Board::Mbc6 => Cartridge::mbc6(rom, header),
         Board::Mbc7 => Cartridge::mbc7(rom, header),
+        Board::Tama5 => Cartridge::tama5(rom, header),
         Board::Huc1 if header.checksum_ok => Cartridge::huc1(rom, header),
         Board::Huc3 if header.checksum_ok => Cartridge::huc3(rom, header),
         _ => {
@@ -261,6 +266,14 @@ impl Cartridge {
         cart
     }
 
+    /// The header's RAM size is 0: the TAMA5 has 32 bytes behind the connector.
+    pub fn tama5(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        cart.ram = vec![0u8; tama5::RAM_SIZE];
+        cart.mapper = Mapper::Tama5(Tama5::new(rom_mask(&cart.rom)));
+        cart
+    }
+
     pub fn read(&mut self, address: u16, t: u64) -> Option<u8> {
         let a = address as usize;
         let ram_len = self.ram.len();
@@ -364,6 +377,7 @@ impl Cartridge {
             Mapper::Huc3(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Mbc6(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Mbc7(m) => m.read(a, t, &self.rom),
+            Mapper::Tama5(m) => m.read(a, &self.rom),
         }
     }
 
@@ -489,14 +503,17 @@ impl Cartridge {
             Mapper::Huc3(m) => m.write(a, value, t, &mut self.ram),
             Mapper::Mbc6(m) => m.write(a, value, &mut self.ram),
             Mapper::Mbc7(m) => m.write(a, value, t, &mut self.ram),
+            Mapper::Tama5(m) => m.write(a, value, t, &mut self.ram),
         }
     }
 
-    /// Clocked parts catch up lazily: the HuC3's clock does here (the MBC3's reads its own time
-    /// source).
+    /// Clocked parts catch up lazily: the HuC3's and the TAMA5's clocks do here (the MBC3's
+    /// reads its own time source; the camera's capture is checked when it is spoken to).
     pub fn tick_to(&mut self, t: u64) {
-        if let Mapper::Huc3(m) = &mut self.mapper {
-            m.tick_to(t);
+        match &mut self.mapper {
+            Mapper::Huc3(m) => m.tick_to(t),
+            Mapper::Tama5(m) => m.tick_to(t),
+            _ => {}
         }
     }
 
@@ -525,6 +542,7 @@ impl Cartridge {
                 }
             }
             Mapper::Mbc6(m) => Some(m.save(&self.ram)),
+            Mapper::Tama5(m) => Some(m.save(&self.ram)),
             Mapper::Mbc3(m) => {
                 // RAM, then (with a timer) the 48-byte clock trailer BGB, SameBoy and mGBA share
                 if !(self.header.has_battery && (!self.ram.is_empty() || self.header.has_timer)) {
@@ -599,6 +617,24 @@ impl Cartridge {
                 return mbc_fits;
             }
             return mbc_fits && trailer.is_empty();
+        }
+        if let Mapper::Tama5(m) = &mut self.mapper {
+            // A save of this class, or bare RAM (the clock is then left as it is).
+            let trailer = &data[n..];
+            let tama_fits = data.len() >= ram_len;
+            if trailer.len() == TAMA5_TRAILER && trailer.starts_with(&TAMA5_TAG) {
+                let rest = &trailer[TAMA5_TAG.len()..];
+                m.clock.counting = rest[0] & 1 != 0;
+                m.clock.alarm_on = rest[0] & 2 != 0;
+                for (i, &value) in rest[1..rest.len() - 4].iter().enumerate() {
+                    m.clock.pages[i] =
+                        value & tama5::WIRED[i / tama5::PAGE_SIZE][i % tama5::PAGE_SIZE];
+                }
+                let phase = u32::from_le_bytes(rest[rest.len() - 4..].try_into().unwrap());
+                m.clock.phase = phase as u64 % tama5::SECOND_T;
+                return tama_fits;
+            }
+            return tama_fits && trailer.is_empty();
         }
         fits
     }
