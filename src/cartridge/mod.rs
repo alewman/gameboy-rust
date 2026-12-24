@@ -13,12 +13,14 @@
 
 pub mod header;
 pub mod huc;
+pub mod mbc7;
 
 use serde::{Deserialize, Serialize};
 
 pub use header::{parse_header, Board, Header};
 pub use huc::{Huc1, Huc3};
 use huc::{HUC3_TAG, HUC3_TRAILER};
+pub use mbc7::Mbc7;
 
 /// The MBC3 timer's time source, in seconds.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -40,6 +42,7 @@ pub enum Mapper {
     Mmm01(Mmm01),
     Huc1(Huc1),
     Huc3(Huc3),
+    Mbc7(Mbc7),
 }
 
 /// A cartridge: a ROM, optional RAM, and its mapper (the reference's `Cartridge`, whose plain
@@ -97,6 +100,7 @@ pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
         Board::Mbc2 => Cartridge::mbc2(rom, header),
         Board::Mbc3 => Cartridge::mbc3(rom, header, clock),
         Board::Mbc5 => Cartridge::mbc5(rom, header),
+        Board::Mbc7 => Cartridge::mbc7(rom, header),
         Board::Huc1 if header.checksum_ok => Cartridge::huc1(rom, header),
         Board::Huc3 if header.checksum_ok => Cartridge::huc3(rom, header),
         _ => {
@@ -234,7 +238,17 @@ impl Cartridge {
         cart
     }
 
-    pub fn read(&mut self, address: u16, _t: u64) -> Option<u8> {
+    /// The header's RAM size is 0: the EEPROM is 128 words (256 bytes) or, for a ROM over
+    /// 16 Mbit (Command Master), 256 words (512 bytes) (THREAD: skaman opened them).
+    pub fn mbc7(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        let words = if cart.rom.len() > 0x100000 { 256 } else { 128 };
+        cart.ram = vec![0xFF; 2 * words]; // an erased word is $FFFF; low byte first
+        cart.mapper = Mapper::Mbc7(Mbc7::new(rom_mask(&cart.rom)));
+        cart
+    }
+
+    pub fn read(&mut self, address: u16, t: u64) -> Option<u8> {
         let a = address as usize;
         let ram_len = self.ram.len();
         match &mut self.mapper {
@@ -335,6 +349,7 @@ impl Cartridge {
             }
             Mapper::Huc1(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Huc3(m) => m.read(a, &self.rom, &self.ram),
+            Mapper::Mbc7(m) => m.read(a, t, &self.rom),
         }
     }
 
@@ -458,6 +473,7 @@ impl Cartridge {
             }
             Mapper::Huc1(m) => m.write(a, value, &mut self.ram),
             Mapper::Huc3(m) => m.write(a, value, t, &mut self.ram),
+            Mapper::Mbc7(m) => m.write(a, value, t, &mut self.ram),
         }
     }
 
