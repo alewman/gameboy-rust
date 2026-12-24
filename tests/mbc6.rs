@@ -462,3 +462,32 @@ fn a_copy_of_the_board_carries_the_chip() {
     m6(&mut twin.hw.cartridge).flash.data[0] = 0;
     assert_eq!(m6(&mut gb.hw.cartridge).flash.data[0], 0xFF);
 }
+
+/// Every field away from its power-on value: the hidden block stored (mode STATUS, hidden_target
+/// still true), a byte in the flash data, and a pair begun ($60 first, $AA given: step 1).
+fn every_field_cart() -> Cartridge {
+    let mut cart = half_way();
+    poke(&mut cart, 0x7F, 0, 0);
+    poke(&mut cart, 0x7F, 0, 0);
+    m6(&mut cart).flash.data[0] = 0x12; // data away from erased
+    poke(&mut cart, 0x5555, 0xAA, 0);
+    poke(&mut cart, 0x2AAA, 0x55, 0);
+    poke(&mut cart, 0x5555, 0x60, 0);
+    poke(&mut cart, 0x5555, 0xAA, 0);
+    cart
+}
+
+/// The reference's chips carry their own `save_state`; here the board's state holds the chip.
+#[test]
+fn a_state_carries_every_field() {
+    let busy = every_field_cart();
+    let fresh = mbc6();
+    assert_ne!(format!("{:?}", busy.mapper), format!("{:?}", fresh.mapper));
+    let wanted = format!("{:?}", busy.mapper);
+    let state = board(busy).save_state();
+    let mut other = board(fresh);
+    other.load_state(&state).unwrap();
+    assert_eq!(format!("{:?}", other.hw.cartridge.mapper), wanted);
+    let st = other.save_state();
+    assert!(other.load_state(&st[..st.len() - 1]).is_err());
+}

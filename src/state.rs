@@ -16,6 +16,10 @@
 //! `GBRUST06` since the HuC1 and the HuC3 are in the state (`cartridge/huc.rs`) and an MMM01's
 //! `rom_mask_bits` holds the mask in bits 0-4 (it was in bits 1-5): a `GBRUST05` state would
 //! decode and map the wrong bank, and is refused.
+//! `GBRUST08` since the MBC6 and its flash, the MBC7 and its EEPROM, the TAMA5 and its clock and
+//! the camera are in the state (`cartridge/{mbc6,mbc7,tama5,camera}.rs`): a `GBRUST07` state (the
+//! number the withdrawn camera carry took) or earlier is refused, and no migration is given: old
+//! states do not matter now.
 //! `capture_board_state` is here too.
 
 use bincode::Options;
@@ -24,7 +28,7 @@ use sm83::CpuState;
 
 use crate::board::{GameBoy, Hw};
 
-const MAGIC: &[u8; 8] = b"GBRUST06";
+const MAGIC: &[u8; 8] = b"GBRUST08";
 
 #[derive(Serialize, Deserialize)]
 struct Cpu {

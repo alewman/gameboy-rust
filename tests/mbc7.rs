@@ -452,3 +452,38 @@ fn a_copy_of_the_board_carries_the_chip() {
     twin.hw.cartridge.ram[0] ^= 1;
     assert_eq!(gb.hw.cartridge.ram, before);
 }
+
+/// Every field away from its power-on value; the EEPROM's programming started at t = 1000.
+fn every_field_cart() -> Cartridge {
+    let mut cart = mbc7(64);
+    cart.write(0x2000, 7, 0);
+    {
+        let m = m7(&mut cart);
+        m.tilt_x = -5;
+        m.tilt_y = 9;
+    }
+    cart.write(0xA010, 0xAA, 0);
+    send(&mut cart, EWEN, None, 0);
+    send(&mut cart, WRITE | 9, Some(0x1357), 1000);
+    let late = (5.0 * MS) as u64;
+    cart.write(0xA080, 0x80, late);
+    shift(&mut cart, 0x400 | READ | 9, 11, late);
+    shift(&mut cart, 1, 6, late);
+    cart
+}
+
+/// The reference's chips carry their own `save_state`; here the board's state holds the chip.
+/// Every field of the chip and its EEPROM differs from power-on, so a field left out would show.
+#[test]
+fn a_state_carries_every_field() {
+    let busy = every_field_cart();
+    let fresh = closed(64);
+    assert_ne!(format!("{:?}", busy.mapper), format!("{:?}", fresh.mapper));
+    let wanted = format!("{:?}", busy.mapper);
+    let state = board(busy).save_state();
+    let mut other = board(fresh);
+    other.load_state(&state).unwrap();
+    assert_eq!(format!("{:?}", other.hw.cartridge.mapper), wanted);
+    let st = other.save_state();
+    assert!(other.load_state(&st[..st.len() - 1]).is_err());
+}

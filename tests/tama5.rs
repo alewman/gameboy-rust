@@ -413,3 +413,27 @@ fn a_copy_of_the_board_carries_the_chip() {
     assert_ne!(twin.save_state(), state);
     assert_eq!(state, board(used()).save_state());
 }
+
+/// Every field away from its power-on value (the clock is counting at power-on: stopped here).
+fn every_field_cart() -> Cartridge {
+    let mut cart = used();
+    run(&mut cart, 0x40, None, None);
+    cart
+}
+
+/// The reference's chips carry their own `save_state`; here the board's state holds the chip.
+#[test]
+fn a_state_carries_every_field() {
+    let busy = every_field_cart();
+    let fresh = locked();
+    assert_ne!(format!("{:?}", busy.mapper), format!("{:?}", fresh.mapper));
+    let wanted = format!("{:?}", busy.mapper);
+    let wanted_ram = busy.ram.clone();
+    let state = board(busy).save_state();
+    let mut other = board(fresh);
+    other.load_state(&state).unwrap();
+    assert_eq!(format!("{:?}", other.hw.cartridge.mapper), wanted);
+    assert_eq!(other.hw.cartridge.ram, wanted_ram);
+    let st = other.save_state();
+    assert!(other.load_state(&st[..st.len() - 1]).is_err());
+}
