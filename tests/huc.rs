@@ -661,6 +661,73 @@ fn type_11_in_the_last_bank_is_an_mmm01_only_beside_an_mbc1() {
     assert!(matches!(load(&rom).mapper, Mapper::Mbc1(_)));
 }
 
+// -- images of any size --------------------------------------------------------------------
+
+/// The next power of two decides the mask; past the end is $FF, as SameBoy has it.
+fn every_bank_of_an_odd_sized_image_is_reached(kind: u8, size: f64) {
+    let len = (size * 0x4000 as f64) as usize;
+    let mut rom = vec![0u8; len];
+    let mut at = 0;
+    while at < len {
+        rom[at] = (at / 0x4000) as u8 + 1;
+        at += 0x4000;
+    }
+    rom[0x147] = kind;
+    let mut cart = load(&rom);
+    let whole = if size < 4.0 { 4 } else { 8 };
+    for bank in 1..16u16 {
+        cart.write(0x2100, bank as u8, 0);
+        let wanted = if ((bank % whole) as f64) < size {
+            bank % whole + 1
+        } else {
+            0xFF
+        };
+        assert_eq!(
+            cart.read(0x4000, 0),
+            Some(wanted as u8),
+            "{kind:#04x} {size} bank {bank}"
+        );
+    }
+    assert_eq!(
+        cart.read(0x7FFF, 0),
+        Some(if size == 8.0 { 0 } else { 0xFF }),
+        "{kind:#04x} {size}"
+    );
+}
+cases!(every_bank_of_an_odd_sized_image_is_reached:
+    every_bank_mbc1_3(0x01, 3.0), every_bank_mbc1_5(0x01, 5.0), every_bank_mbc1_6(0x01, 6.0),
+    every_bank_mbc1_8(0x01, 8.0), every_bank_mbc1_2_5(0x01, 2.5),
+    every_bank_mbc2_3(0x05, 3.0), every_bank_mbc2_5(0x05, 5.0), every_bank_mbc2_6(0x05, 6.0),
+    every_bank_mbc2_8(0x05, 8.0), every_bank_mbc2_2_5(0x05, 2.5),
+    every_bank_mbc3_3(0x11, 3.0), every_bank_mbc3_5(0x11, 5.0), every_bank_mbc3_6(0x11, 6.0),
+    every_bank_mbc3_8(0x11, 8.0), every_bank_mbc3_2_5(0x11, 2.5),
+    every_bank_mbc5_3(0x19, 3.0), every_bank_mbc5_5(0x19, 5.0), every_bank_mbc5_6(0x19, 6.0),
+    every_bank_mbc5_8(0x19, 8.0), every_bank_mbc5_2_5(0x19, 2.5),
+);
+
+#[test]
+fn a_whole_image_is_left_as_it_is() {
+    for banks in [2usize, 4, 8, 512] {
+        let rom = vec![0u8; banks * 0x4000];
+        assert_eq!(load(&rom).rom, rom);
+    }
+}
+
+#[test]
+fn mmm01_the_menu_ends_the_image_whatever_its_size() {
+    let mut rom = vec![0u8; 0x60000]; // 24 banks
+    let menu = rom.len() - 0x8000;
+    rom[menu + 0x104..menu + 0x114].copy_from_slice(&LOGO);
+    rom[menu + 0x147] = 0x0B;
+    rom[menu] = 0x22;
+    rom[menu + 0x4000] = 0x33;
+    let mut cart = load(&rom);
+    assert_eq!(
+        (cart.read(0x0000, 0), cart.read(0x4000, 0)),
+        (Some(0x22), Some(0x33))
+    );
+}
+
 // -- the command line, and what a host saves ---------------------------------------------
 
 fn temporary(name: &str) -> PathBuf {

@@ -118,6 +118,11 @@ impl Cartridge {
         if padded.len() < 0x8000 {
             padded.resize(0x8000, 0);
         }
+        // A bank mask is a number of address lines, so a power of two: an image of another size
+        // (homebrew, or one trimmed) is filled up to the next with $FF, an erased chip's bytes.
+        // HYPOTHESIS; SameBoy reads the same (OBSERVED). Every licensed dump is a power of two.
+        let whole = padded.len().next_power_of_two();
+        padded.resize(whole, 0xFF);
         let ram = vec![0u8; header.ram_bytes];
         Cartridge {
             header,
@@ -195,9 +200,11 @@ impl Cartridge {
     }
 
     pub fn mmm01(rom: &[u8], header: Header) -> Cartridge {
+        let menu = (rom.len() / 0x4000).max(2) - 2; // the last 32 KiB of the image as given
         let mut cart = Cartridge::base(rom, header);
         cart.mapper = Mapper::Mmm01(Mmm01 {
-            banks: (cart.rom.len() / 0x4000).max(2),
+            banks: cart.rom.len() / 0x4000,
+            menu,
             mapped: false,
             ram_enabled: false,
             ram_mask: 0,
@@ -761,6 +768,8 @@ impl Mbc3 {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Mmm01 {
     pub banks: usize,
+    /// the last 32 KiB of the image as given, in 16 KiB banks
+    pub menu: usize,
     pub mapped: bool,
     pub ram_enabled: bool,
     /// RAM Bank Mask (2 bits)
@@ -790,7 +799,7 @@ impl Mmm01 {
 
     fn rom_bank(&self, upper: bool) -> usize {
         if !self.mapped {
-            return (self.banks - 2 + usize::from(upper)) % self.banks;
+            return self.menu + usize::from(upper);
         }
         let mid = if self.multiplex {
             if upper || self.mode != 0 {
