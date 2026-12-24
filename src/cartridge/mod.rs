@@ -13,6 +13,7 @@
 
 pub mod header;
 pub mod huc;
+pub mod mbc6;
 pub mod mbc7;
 
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,8 @@ use serde::{Deserialize, Serialize};
 pub use header::{parse_header, Board, Header};
 pub use huc::{Huc1, Huc3};
 use huc::{HUC3_TAG, HUC3_TRAILER};
+pub use mbc6::Mbc6;
+use mbc6::{MBC6_TAG, MBC6_TRAILER};
 pub use mbc7::Mbc7;
 
 /// The MBC3 timer's time source, in seconds.
@@ -42,6 +45,7 @@ pub enum Mapper {
     Mmm01(Mmm01),
     Huc1(Huc1),
     Huc3(Huc3),
+    Mbc6(Mbc6),
     Mbc7(Mbc7),
 }
 
@@ -100,6 +104,7 @@ pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
         Board::Mbc2 => Cartridge::mbc2(rom, header),
         Board::Mbc3 => Cartridge::mbc3(rom, header, clock),
         Board::Mbc5 => Cartridge::mbc5(rom, header),
+        Board::Mbc6 => Cartridge::mbc6(rom, header),
         Board::Mbc7 => Cartridge::mbc7(rom, header),
         Board::Huc1 if header.checksum_ok => Cartridge::huc1(rom, header),
         Board::Huc3 if header.checksum_ok => Cartridge::huc3(rom, header),
@@ -238,6 +243,14 @@ impl Cartridge {
         cart
     }
 
+    /// ROM windows are 8 KiB, so the mask is in 8 KiB banks.
+    pub fn mbc6(rom: &[u8], header: Header) -> Cartridge {
+        let mut cart = Cartridge::base(rom, header);
+        let mask = (cart.rom.len() / 0x2000).max(1) - 1;
+        cart.mapper = Mapper::Mbc6(Mbc6::new(mask));
+        cart
+    }
+
     /// The header's RAM size is 0: the EEPROM is 128 words (256 bytes) or, for a ROM over
     /// 16 Mbit (Command Master), 256 words (512 bytes) (THREAD: skaman opened them).
     pub fn mbc7(rom: &[u8], header: Header) -> Cartridge {
@@ -349,6 +362,7 @@ impl Cartridge {
             }
             Mapper::Huc1(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Huc3(m) => m.read(a, &self.rom, &self.ram),
+            Mapper::Mbc6(m) => m.read(a, &self.rom, &self.ram),
             Mapper::Mbc7(m) => m.read(a, t, &self.rom),
         }
     }
@@ -473,6 +487,7 @@ impl Cartridge {
             }
             Mapper::Huc1(m) => m.write(a, value, &mut self.ram),
             Mapper::Huc3(m) => m.write(a, value, t, &mut self.ram),
+            Mapper::Mbc6(m) => m.write(a, value, &mut self.ram),
             Mapper::Mbc7(m) => m.write(a, value, t, &mut self.ram),
         }
     }
@@ -509,6 +524,7 @@ impl Cartridge {
                     None
                 }
             }
+            Mapper::Mbc6(m) => Some(m.save(&self.ram)),
             Mapper::Mbc3(m) => {
                 // RAM, then (with a timer) the 48-byte clock trailer BGB, SameBoy and mGBA share
                 if !(self.header.has_battery && (!self.ram.is_empty() || self.header.has_timer)) {
@@ -566,6 +582,23 @@ impl Cartridge {
                 return huc_fits;
             }
             return huc_fits && trailer.is_empty();
+        }
+        if let Mapper::Mbc6(m) = &mut self.mapper {
+            // A save of this class, or bare RAM (the flash is then left as it is).
+            let trailer = &data[n..];
+            let mbc_fits = data.len() >= ram_len;
+            if trailer.len() == MBC6_TRAILER && trailer.starts_with(&MBC6_TAG) {
+                let lasting = &trailer[MBC6_TAG.len()..];
+                m.flash.protected = lasting[0] != 0;
+                m.flash
+                    .hidden
+                    .copy_from_slice(&lasting[1..1 + mbc6::HIDDEN_SIZE]);
+                m.flash
+                    .data
+                    .copy_from_slice(&lasting[1 + mbc6::HIDDEN_SIZE..]);
+                return mbc_fits;
+            }
+            return mbc_fits && trailer.is_empty();
         }
         fits
     }
