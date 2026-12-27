@@ -126,7 +126,7 @@ transcribes it line by line and must match it on every bus cycle; the fast one
 is not fixed here: it is reported to gameboy-python with a way to reproduce it, fixed there,
 and carried down (a Super Game Boy start-up bug found by this transcription went that way). It
 is built on separate cores, each with its own versions. This crate follows gameboy-python
-commit `561297f`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
+commit `bd82138`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
 out beside it.
 
 ## More to read

@@ -1,6 +1,17 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## An undone window gives back the dots it took (2026-12-26)
+
+**The reference is gameboy-python `bd82138`**: LCDC.5 off just after a CGB window's start gave back a
+fixed 3 dots, and what the line's end cut off shortened the next line; now it gives back what the
+window took, and nothing goes to the next line (`Ppu::undo_window`, `src/ppu.rs`;
+`tests/board.rs`, `an_undone_window_shortens_no_line`, which fails on the code before).
+**`scripts/ladder.sh` passes at `c7d324c`**, in a clean clone: every lockstep table plain and saved at
+half, with the traces kept from `561297f`, none of which the change moves; Gambatte DMG-08 1,695 of
+1,784 and CGB-04c 2,894 of 3,221 (`late_disable_late_scx00_wx10_ds_2` gained), both pass lists exact;
+the pictures exact. Rung 4: 1,360 results, made afresh at `bd82138`, 0 differ. The seeded faults were not run again.
+
 ## The cartridge carry with the clean camera (2026-12-24)
 
 **The reference is gameboy-python `561297f`** (`join-2026-12-24`, built on `6565960` with the camera
