@@ -114,9 +114,9 @@ pub const WIN_LAG: i32 = 0;
 /// window). FITTED to the hardware verdicts (Gambatte cgb04c window/late_disable_*, +16 -2); the
 /// idea was first read in Gambatte's source (gameboy-python docs/validation.md), the dots are
 /// this board's fit: the clear undoes the window for this many dots after it starts
+/// ... and all the dots the start took come back (TEST ROM: late_disable_late_scx00_wx10_ds_2, which a
+/// fixed 3 failed; OBSERVED on SameBoy c458e7c, closed box: no undone line is shorter than a plain one)
 pub const WIN_UNDO_DOTS: i32 = 6;
-/// ... and gives back this many of the dots the window's start took
-pub const WIN_UNDO_REFUND: i32 = 3;
 /// FITTED (GBMicrotest win*; Gambatte window scx2 CGB +4, DMG +5 over 4): fetcher dots the
 /// window restart gets for free
 pub const WINDOW_HEAD: i32 = 3;
@@ -664,9 +664,14 @@ impl Ppu {
                 self.start_mode3();
             } else if self.drawing {
                 self.step_pixel();
-                while self.win_refund != 0 && self.drawing {
-                    self.win_refund -= 1;
-                    self.step_pixel();
+                if self.win_refund != 0 {
+                    while self.win_refund != 0 && self.drawing {
+                        self.win_refund -= 1;
+                        self.step_pixel();
+                    }
+                    // OBSERVED (SameBoy c458e7c, closed box): what the line's end cuts off is not
+                    // made up for in the next line's mode 3
+                    self.win_refund = 0;
                 }
             }
             if dot == MODE2_END && self.drawing {
@@ -1020,7 +1025,8 @@ impl Ppu {
         self.bg = self.bg.saturating_sub((self.x - u.x).max(0) as usize);
         self.window_active = false;
         self.win_stall = 0;
-        self.win_refund = WIN_UNDO_REFUND;
+        // the dots since its start that gave no pixel: the undone line is as long as a plain one
+        self.win_refund = self.m3 - (u.end - WIN_UNDO_DOTS) - (self.x - u.x);
     }
 
     fn start_object_fetch(&mut self, entry: LineObj) {

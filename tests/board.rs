@@ -2,8 +2,11 @@
 //! Board tests that need no ROM files: a small program built in place (CI runs these; the
 //! lockstep and suite rungs need the reference and the test ROMs and run by hand).
 
+use gameboy_rust::board::{IrqBoard, IrqCtx};
 use gameboy_rust::cartridge::parse_header;
+use gameboy_rust::ppu::Ppu;
 use gameboy_rust::{load_cartridge, machine, Clock, GameBoy, CGB, DMG_B};
+use sm83::Sm83;
 
 const FRAME: u64 = 70224;
 
@@ -286,4 +289,49 @@ fn ff55_after_a_stop_reads_the_length_written() {
             "{value:#04x}"
         );
     }
+}
+
+// -- the window undone ------------------------------------------------------------------
+
+/// LCDC.5 off just after the start: that line ends no sooner than a plain one, nor the next.
+#[test]
+fn an_undone_window_shortens_no_line() {
+    let mut undone = 0;
+    for double_speed in [false, true] {
+        for scx in [0, 3] {
+            for wx in [140, 141, 142, 160, 163] {
+                for off in 222..262 {
+                    let mut ppu = Ppu::new(false, false, true);
+                    (ppu.cgb_mode, ppu.double_speed) = (true, double_speed);
+                    let (mut cpu, mut irq) = (Sm83::new(), IrqBoard::default());
+                    let ctx = &mut IrqCtx {
+                        cpu: &mut cpu,
+                        b: &mut irq,
+                    };
+                    (ppu.wx, ppu.wy, ppu.scx) = (wx, 0, scx);
+                    ppu.write_lcdc(0xB1, ctx);
+                    let (mut ends, mut armed, mut taken_back) = ([0; 4], false, false);
+                    while ppu.ly < 4 {
+                        if (ppu.ly, ppu.dot) == (1, off) {
+                            ppu.write_lcdc(0x91, ctx);
+                            armed = ppu.win_undo.is_some();
+                        }
+                        let drawing = ppu.drawing;
+                        ppu.run_dots(1, ctx);
+                        if (ppu.ly, ppu.dot) == (1, off + 1) {
+                            taken_back = armed && !ppu.window_active;
+                        }
+                        if drawing && !ppu.drawing {
+                            ends[ppu.ly as usize] = ppu.dot;
+                        }
+                    }
+                    let place = format!("SCX {scx}, WX {wx}, off at dot {off}: {ends:?}");
+                    assert_eq!(ends[2], ends[3], "{place}");
+                    assert!(!taken_back || ends[1] >= ends[3], "{place}");
+                    undone += taken_back as i32;
+                }
+            }
+        }
+    }
+    assert!(undone > 40);
 }
