@@ -69,6 +69,12 @@ pub struct Clock {
     pub phase: u64,
 }
 
+impl Default for Clock {
+    fn default() -> Clock {
+        Clock::new()
+    }
+}
+
 impl Clock {
     pub fn new() -> Clock {
         let mut pages = vec![0u8; PAGES * PAGE_SIZE];
@@ -350,8 +356,7 @@ impl Tama5 {
             }
             0x45 => {
                 // HYPOTHESIS: hours are 0-23 here in either mode
-                self.clock
-                    .put_hour(((units as i32 + 10 * tens as i32) % 24) as i32);
+                self.clock.put_hour((units as i32 + 10 * tens as i32) % 24);
             }
             0x46 => self.data_out = self.clock.pages[2] | self.clock.pages[3] << 4,
             0x47 => {

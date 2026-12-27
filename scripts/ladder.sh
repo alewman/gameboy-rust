@@ -44,6 +44,7 @@ both() { table "$@"; table "$@" --save-at-half; }
 
 echo "gameboy-rust $(git rev-parse --short HEAD), reference $(git -C "$REF" rev-parse --short HEAD)"
 cargo fmt --check || fail "cargo fmt"
+cargo clippy --release -q --all-targets -- -D warnings || fail "cargo clippy"
 cargo build --release -q || fail "build"
 cargo test --release > "$OUT/test.log" 2>&1 || { cat "$OUT/test.log"; fail "cargo test"; }
 echo "cargo test: $(grep -oE '[0-9]+ passed' "$OUT/test.log" | awk '{n += $1} END {print n}') pass"

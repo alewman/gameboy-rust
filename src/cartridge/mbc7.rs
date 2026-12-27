@@ -63,6 +63,12 @@ pub struct Eeprom {
     pub busy_until: u64,
 }
 
+impl Default for Eeprom {
+    fn default() -> Eeprom {
+        Eeprom::new()
+    }
+}
+
 impl Eeprom {
     pub fn new() -> Eeprom {
         Eeprom {
@@ -184,20 +190,19 @@ impl Eeprom {
     }
 
     fn program(&mut self, t: u64, data: &mut [u8]) {
-        let took;
-        if self.pending >> 8 != 0 {
+        let took = if self.pending >> 8 != 0 {
             Self::store(data, self.pending & 0xFF, self.shift);
-            took = WORD_T;
+            WORD_T
         } else {
             for index in 0..(data.len() / 2) as u32 {
                 Self::store(data, index, self.shift);
             }
-            took = if self.pending >> 6 == 1 {
+            if self.pending >> 6 == 1 {
                 WRITE_ALL_T
             } else {
                 ERASE_ALL_T
-            };
-        }
+            }
+        };
         self.busy_from = t;
         self.busy_until = t + took;
     }

@@ -91,8 +91,8 @@ fn board(program: &[u8], machine_key: &str) -> GameBoy {
     let mut rom = vec![0u8; 0x8000];
     rom[0x100..0x100 + program.len()].copy_from_slice(program);
     rom[0x143] = 0x80;
-    for i in 0x4000..0x8000 {
-        rom[i] = ((i >> 4) & 0x3F) as u8 + 0x40;
+    for (i, byte) in rom.iter_mut().enumerate().skip(0x4000) {
+        *byte = ((i >> 4) & 0x3F) as u8 + 0x40;
     }
     let cart = load_cartridge(&rom, Clock::Board).unwrap();
     GameBoy::new(cart, machine(machine_key).unwrap(), None).unwrap()

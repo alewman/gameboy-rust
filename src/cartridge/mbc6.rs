@@ -75,6 +75,12 @@ pub struct Flash {
     pub block: Vec<u8>,
 }
 
+impl Default for Flash {
+    fn default() -> Flash {
+        Flash::new()
+    }
+}
+
 impl Flash {
     pub fn new() -> Flash {
         Flash {
@@ -140,7 +146,7 @@ impl Flash {
             let sector = address / SECTOR;
             self.erase(sector..sector + 1, write_enable);
         } else if address != 0x5555 {
-            return;
+            // no command
         } else if first == 0 {
             if value == 0x90 {
                 self.mode = IDENTIFY;
@@ -362,7 +368,7 @@ impl Mbc6 {
     /// The RAM; and, once the flash is not blank, all of it after the RAM (`MBC6_TAG`).
     pub fn save(&self, ram: &[u8]) -> Vec<u8> {
         let f = &self.flash;
-        let blank = f.protected == false
+        let blank = !f.protected
             && f.data.iter().all(|&b| b == 0xFF)
             && f.hidden.iter().all(|&b| b == 0xFF);
         if blank {

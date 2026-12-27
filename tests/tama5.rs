@@ -376,7 +376,7 @@ fn a_save_survives_a_restart() {
     assert_eq!(time(&mut after, SECOND - 5), "97 04 10 3 21 38 00");
     let mut after = tama5();
     let mut other = vec![0u8; 32];
-    other.extend_from_slice(&vec![b'x'; TAMA5_TRAILER]);
+    other.extend_from_slice(&[b'x'; TAMA5_TRAILER]);
     assert!(!after.load_ram(&other, 0)); // somebody else's trailer
     assert!(!after.load_ram(&data[..data.len() - 1], 0)); // cut short
     assert!(after.load_ram(&data[..32], 0));

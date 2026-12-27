@@ -85,7 +85,7 @@ pub fn built_in_picture() -> Vec<u8> {
     let mut light = Vec::with_capacity(PIXELS);
     for y in 0..SIDE {
         for x in 0..SIDE {
-            let value: u8 = if !(14 <= y && y < 114 && 6 <= x && x < 122) {
+            let value: u8 = if !((14..114).contains(&y) && (6..122).contains(&x)) {
                 110
             } else if (x as i32 - 38).pow(2) + (y as i32 - 46).pow(2) < 20 * 20 {
                 250
@@ -147,7 +147,7 @@ pub fn sense(light: &[u8], registers: &[u8], quarters: i64) -> Vec<i64> {
         .iter()
         .map(|&value| ((value as i64) * unit).min(FULL_PIXEL))
         .collect();
-    let dark = level.max(0).min(SUPPLY);
+    let dark = level.clamp(0, SUPPLY);
     let mut out = vec![dark; DARK_ROWS * SIDE];
     for i in DARK_ROWS * SIDE..PIXELS {
         let p = pixels[i];
@@ -180,8 +180,8 @@ pub fn sense(light: &[u8], registers: &[u8], quarters: i64) -> Vec<i64> {
         let signal = signal.div_euclid(1000);
         // HYPOTHESIS: the swing is the signal's, on either side of the dark level, and the supply's
         // two ends are the output's
-        let signal = weight * signal.max(-SWING).min(SWING);
-        out.push((level + signal).max(0).min(SUPPLY));
+        let signal = weight * signal.clamp(-SWING, SWING);
+        out.push((level + signal).clamp(0, SUPPLY));
     }
     out
 }
@@ -194,10 +194,10 @@ pub fn sense(light: &[u8], registers: &[u8], quarters: i64) -> Vec<i64> {
 /// OBSERVED: the game shows shade 0 as white and gives each place three rising limits.
 pub fn dither(volts: &[i64], matrix: &[u8]) -> Vec<u8> {
     let mut tiles = vec![0u8; KEPT / 4];
-    for i in 0..KEPT {
+    for (i, &volt) in volts.iter().enumerate().take(KEPT) {
         let x = i % SIDE;
         let y = i / SIDE;
-        let value = ((volts[i] * 256).div_euclid(FULL_SCALE)).min(255);
+        let value = ((volt * 256).div_euclid(FULL_SCALE)).min(255);
         let place = 3 * (4 * (y & 3) + (x & 3));
         let shade = matrix[place..place + 3]
             .iter()

@@ -16,13 +16,13 @@ const LOGO: [u8; 16] = [
     0xCE, 0xED, 0x66, 0x66, 0xCC, 0x0D, 0x00, 0x0B, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0C, 0x00, 0x0D,
 ];
 
-const EWEN: u64 = 0b0011_0000_00;
-const EWDS: u64 = 0b0000_0000_00;
-const ERAL: u64 = 0b0010_0000_00;
-const WRAL: u64 = 0b0001_0000_00;
-const READ: u64 = 0b1000_0000_00;
-const WRITE: u64 = 0b0100_0000_00;
-const ERASE: u64 = 0b1100_0000_00;
+const EWEN: u64 = 0b00_1100_0000;
+const EWDS: u64 = 0b00_0000_0000;
+const ERAL: u64 = 0b00_1000_0000;
+const WRAL: u64 = 0b00_0100_0000;
+const READ: u64 = 0b10_0000_0000;
+const WRITE: u64 = 0b01_0000_0000;
+const ERASE: u64 = 0b11_0000_0000;
 const MS: f64 = 4194.304;
 
 /// One test a parameter set, as pytest counts them.
