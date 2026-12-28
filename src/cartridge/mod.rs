@@ -398,6 +398,7 @@ impl Cartridge {
 
     pub fn write(&mut self, address: u16, value: u8, t: u64) {
         let a = address as usize;
+        let rom_len = self.rom.len();
         let ram_len = self.ram.len();
         let has_rumble = self.header.has_rumble;
         let has_timer = self.header.has_timer;
@@ -459,8 +460,15 @@ impl Cartridge {
                 if a < 0x2000 {
                     m.ram_enabled = value & 0x0F == 0x0A;
                 } else if a < 0x4000 {
-                    m.romb = if value & 0x7F != 0 {
-                        (value & 0x7F) as usize
+                    // the MBC30 (which the header does not name) has eight bits, taken where the
+                    // ROM or the RAM is larger than an MBC3 reaches, 2 MiB and 32 KiB
+                    let bits = if rom_len > 0x200000 || ram_len > 0x8000 {
+                        0xFF
+                    } else {
+                        0x7F
+                    };
+                    m.romb = if value & bits != 0 {
+                        (value & bits) as usize
                     } else {
                         1
                     };
@@ -739,7 +747,9 @@ pub const CLOCK_BITS: [u32; 5] = [0x3F, 0x3F, 0x1F, 0xFF, 0xC1]; // the bits eac
 /// MBC3 with an optional real-time clock (Pan Docs MBC3.md; rtc3test and MBC3-Tester are
 /// detectors only: gameboy-python docs/cartridge.md).
 ///
-/// RAMG ($0000, $0A enables RAM *and* the clock registers), ROMB ($2000, 7 bits, 0 reads as 1),
+/// RAMG ($0000, $0A enables RAM *and* the clock registers), ROMB ($2000, 7 bits, 0 reads as 1;
+/// 8 bits on an MBC30, which the header does not name: taken where the ROM or the RAM is larger
+/// than an MBC3 reaches, 2 MiB and 32 KiB. DOC gb-ctr, "MBC30": 256 ROM and 8 RAM banks),
 /// RAMB/RTC select ($4000, 4 bits: $0-$3 a RAM bank, $8-$C a clock register; on a clock board
 /// $4-$7 and $D-$F select nothing and read $FF), LATCH ($6000: any write copies the running
 /// clock into the readable registers; Pan Docs asks for 0 then 1, but CasualPokePlayer's

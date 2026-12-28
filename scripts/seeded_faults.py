@@ -453,6 +453,7 @@ FAULTS += [("chip: " + name, file, old, new) for name, file, old, new in [
     ('MBC3 saved-at ignored', 'src/cartridge/mod.rs', '        let saved_at = trailer[40..]\n            .iter()\n            .rev()\n            .fold(0u64, |acc, &b| (acc << 8) | b as u64);', '        let saved_at = 0u64;'),
     ('MBC3 loaded clock does not advance', 'src/cartridge/mod.rs', '        if !self.halted() {\n            // the battery kept it running while the console was off', '        if false {\n            // the battery kept it running while the console was off'),
     ('MBC3 seconds write leaves frozen', 'src/cartridge/mod.rs', "            self.frozen = 0.0; // a halted one's too (OBSERVED: SameBoy)", '            // frozen not cleared (fault)'),
+    ('MBC30 ROM bank mask seven bits', 'src/cartridge/mod.rs', 'let bits = if rom_len > 0x200000 || ram_len > 0x8000 {', 'let bits = if false && (rom_len > 0x200000 || ram_len > 0x8000) {'),
     ('load_ram fits always true', 'src/cartridge/mod.rs', '        let fits = size == ram_len;', '        let fits = true;'),
     ('HuC3 trailer length not exact', 'src/cartridge/mod.rs', '            if trailer.len() == HUC3_TRAILER && trailer.starts_with(&HUC3_TAG) {', '            if trailer.starts_with(&HUC3_TAG) {'),
     ('HuC3 bare RAM with junk taken', 'src/cartridge/mod.rs', '            return huc_fits && trailer.is_empty();', '            return huc_fits;'),

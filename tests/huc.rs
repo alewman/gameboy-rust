@@ -733,6 +733,31 @@ cases!(every_bank_of_an_odd_sized_image_is_reached:
     every_bank_mbc5_8(0x19, 8.0), every_bank_mbc5_2_5(0x19, 2.5),
 );
 
+/// Bank $85 is bank 5 of an MBC3's 128, and the 133rd of an MBC30's 256 (DOC gb-ctr, "MBC30":
+/// 256 ROM and 8 RAM banks; the header does not name it).
+fn mbc30_has_a_bank_register_of_eight_bits(rom_code: u8, ram_code: u8, bank: u8) {
+    let mut cart = load(&image(0x10, 2usize << rom_code, ram_code));
+    assert!(matches!(cart.mapper, Mapper::Mbc3(_)));
+    cart.write(0x2000, 0x85, 0);
+    assert_eq!(cart.read(0x4000, 0), Some(bank));
+    // $80 keeps its top bit on an MBC30 (bank 0 of a smaller ROM), and is 0, so 1, on an MBC3
+    cart.write(0x2000, 0x80, 0);
+    assert_eq!(
+        cart.read(0x4000, 0),
+        Some(match (rom_code, ram_code) {
+            (6, 3) => 1,
+            (7, 3) => 0x80,
+            _ => 0,
+        })
+    );
+}
+cases!(mbc30_has_a_bank_register_of_eight_bits:
+    mbc30_has_a_bank_register_of_eight_bits_mbc3_2_mib(6, 3, 0x05),
+    mbc30_has_a_bank_register_of_eight_bits_4_mib(7, 3, 0x85),
+    mbc30_has_a_bank_register_of_eight_bits_2_mib_64_kib_ram(6, 5, 0x05),
+    mbc30_has_a_bank_register_of_eight_bits_1_mib_64_kib_ram(5, 5, 0x05),
+);
+
 #[test]
 fn a_whole_image_is_left_as_it_is() {
     for banks in [2usize, 4, 8, 512] {
