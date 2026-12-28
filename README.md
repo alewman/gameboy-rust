@@ -98,15 +98,15 @@ do not show that either matches the console.
 | Rung | What runs | Passing shows |
 | --- | --- | --- |
 | 2, 5, 6 | Test programs and games on both boards, compared once a frame: processor state, time, a checksum of every bus cycle and of the picture; every cartridge type; every machine row | 36, 37 and 64 cases identical |
-| 3 | The picture suites (Mealybug Tearoom, the acid tests, Gambatte's 5,005 hardware verdicts) with the reference's rules | 229 cases identical; the same pass lists as the reference (1,695 and 2,893), the same pixels where it misses |
+| 3 | The picture suites (Mealybug Tearoom, the acid tests, Gambatte's 5,005 hardware verdicts) with the reference's rules | 229 cases identical; the same pass lists as the reference (1,695 and 2,894), the same pixels where it misses |
 | 4 | Mooneye, blargg, SameSuite, AGE, GBMicrotest and the GB Emulator Shootout list as 1,360 jobs | every result field equal to the reference's |
 | 7 | Sound: a checksum of each frame's samples, on both boards | 119 cases identical |
 | SGB | The Super Game Boy's picture and state each frame, eight games | 18 cases identical |
 | saves | Every case again, saved half way and loaded into a new console | identical to the reference's uninterrupted run |
-| faults | One-line faults put into this code on purpose, one at a time | 432 of 440 caught; 411 of 411 in the board and cartridge rules by the unit tests (`tests/board.rs`, `huc`, `mbc7`, `mbc6`, `tama5`, `camera`), including the camera's 112; the 8 missed are the known MBC5 high-bank bit and 7 Super Game Boy faults the ladder's table set omits (6 of 7 SGB caught on `cases-sgb.tsv`) |
+| faults | One-line faults put into this code on purpose, one at a time | 441 faults; 412 of 412 in the board and cartridge rules by the unit tests (`tests/board.rs`, `huc`, `mbc7`, `mbc6`, `tama5`, `camera`), including the camera's 112 (the 411 of 2026-12-24 plus the MBC30 fault; nine re-anchored after the clippy pass and re-run on 2026-12-28, the rest not run again); the 8 missed are the known MBC5 high-bank bit and 7 Super Game Boy faults the ladder's table set omits (6 of 7 SGB caught on `cases-sgb.tsv`) |
 
-`scripts/ladder.sh` runs them all in order. It last passed on 2026-12-24 at `57e89f5`, against
-gameboy-python `561297f`; the HuC1, HuC3 and Mani rules rest on documents, the MBC6, MBC7, TAMA5
+`scripts/ladder.sh` runs them all in order. It last passed on 2026-12-28 at `75a6fb1`, against
+gameboy-python `125c71e`; the HuC1, HuC3 and Mani rules rest on documents, the MBC6, MBC7, TAMA5
 and camera rules on the reference's documents and readings (no test program checked on them is
 known), and the camera was written from our Python alone (`docs/provenance.md`). For rung 4 and
 Gambatte's sound tests the reference's own results are those of the first carry's run (the
@@ -126,7 +126,7 @@ transcribes it line by line and must match it on every bus cycle; the fast one
 is not fixed here: it is reported to gameboy-python with a way to reproduce it, fixed there,
 and carried down (a Super Game Boy start-up bug found by this transcription went that way). It
 is built on separate cores, each with its own versions. This crate follows gameboy-python
-commit `bd82138`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
+commit `125c71e`; it uses sm83-rust and gb-apu-rust by path, so it builds whatever is checked
 out beside it.
 
 ## More to read

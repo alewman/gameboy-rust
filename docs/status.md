@@ -1,6 +1,28 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## MBC30: a ROM bank register of eight bits (2026-12-28)
+
+**The reference is gameboy-python `125c71e`** (one commit on `bd82138`): the MBC3's ROM bank
+register is eight bits on an MBC30, which the header does not name; it is taken where the ROM is
+over 2 MiB or the RAM over 32 KiB (DOC gb-ctr, "MBC30": 256 ROM banks; homebrew only), else seven
+bits as before (`src/cartridge/mod.rs`, `Cartridge::write`; the mask follows from the ROM and RAM
+sizes and is not in the save state; `tests/huc.rs`, the reference's four cases
+`mbc30_has_a_bank_register_of_eight_bits_*`; `scripts/seeded_faults.py`, the `chip:` fault "MBC30
+ROM bank mask seven bits"). The branch is two commits on `3310f93`: `6287f93` the rule, and
+`75a6fb1` re-anchors nine `chip:` faults whose lines the clippy pass `3310f93` had moved, which a
+full run otherwise reported NOT JUDGED; each of the nine is caught by its chip tests.
+**`scripts/ladder.sh` passes at `75a6fb1`**, in WSL (JOBS=5, job-budget slot 0, cpus 0-7): fmt and
+clippy clean; `cargo test --release` 358 pass; rung 1 blargg pass; every lockstep table plain and
+saved at half identical (smoke 9, cases 36, rung 3 229, rung 5 37, rung 6 64, oamdma 418, SGB 18,
+rung 7 with `--audio` 119); Gambatte DMG-08 1,695 of 1,784 and CGB-04c 2,894 of 3,221, both pass
+lists exact; Mealybug DMG 24/24, CGB-D 20/21, CGB C 25/28, pictures exact; rung 4: 1,360
+reference results vs 1,360 rust results, 0 differ. The two `mbc3-tester` reference traces cached at
+`561297f` were set aside and remade at `125c71e` (4 MiB MBC3 ROMs, an MBC30 by the new rule: the
+only cached traces the rule moves); they compare identical, and the rest of the cache was kept.
+`scripts/seeded_faults.py --only MBC30`: 1 of 1 caught, by three of the four tests. The nine
+re-anchored faults were run and caught too; the other 431 faults were not run again.
+
 ## An undone window gives back the dots it took (2026-12-26)
 
 **The reference is gameboy-python `bd82138`**: LCDC.5 off just after a CGB window's start gave back a

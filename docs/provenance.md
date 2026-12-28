@@ -89,3 +89,10 @@ Boy Camera"): the reference was written from the M64282FP data sheet and the pro
 camera page alone (the page's GPL listing left out by a script before it was read). The other three
 chips are transcribed from our Python too; no emulator's source was opened for them. None of the
 four chips' rules was measured here.
+
+**MBC30 (2026-12-28, gameboy-python `125c71e`).** The MBC3's ROM bank register in
+`src/cartridge/mod.rs` is eight bits where the ROM is over 2 MiB or the RAM over 32 KiB, as
+gameboy-python `125c71e` (`cartridge/mbc.py`, class MBC3) takes it and `tests/test_cartridges.py`'s
+four cases show; DOC gb-ctr, "MBC30": 256 ROM banks (homebrew only: no licensed game there is
+that large). The mask follows from the ROM and RAM sizes and is not in the save state. No
+emulator's source was opened for it.
