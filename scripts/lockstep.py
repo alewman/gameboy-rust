@@ -22,6 +22,7 @@ quote them in a case: the path may hold spaces). Stdlib only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shlex
@@ -52,6 +53,24 @@ def mame_set(name: str) -> str:
 DEFAULTS["SGBBOOT"] = mame_set("sns_rom_sgb.zip")
 DEFAULTS["SGB2BOOT"] = mame_set("sns_rom_sgb2.zip")
 PYTHON = Path(os.environ.get("GAMEBOY_REFERENCE_PYTHON", ROOT / "external" / "venv" / "bin" / "python"))
+
+
+CLONES = ("gameboy-python",)  # external/: the reference (its pyproject pins its cores)
+
+
+def reference_key(driver: Path) -> str:
+    """The cache's folder: the reference's commits and this gate's driver, so that no other
+    reference's traces, and no older driver's, are read as this one's."""
+    parts = []
+    for name in CLONES:
+        clone = ["git", "-C", str(ROOT / "external" / name)]
+        head = subprocess.run([*clone, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True)
+        changed = subprocess.run([*clone, "status", "--porcelain", "--untracked-files=no", "--", "src"],
+                                 capture_output=True, text=True)  # fmt: skip
+        if head.returncode or changed.returncode or changed.stdout.strip():
+            raise SystemExit(f"external/{name} is no clean clone of the reference: NOT RUN")
+        parts.append(head.stdout.strip())
+    return "-".join([*parts, hashlib.sha256(driver.read_bytes()).hexdigest()[:8]])
 
 
 def cases(table: Path) -> list[tuple[str, int, str, list[str]]]:
@@ -89,17 +108,26 @@ def one(case, rust: Path, traces: Path, keep: bool, cache: Path | None, extra: l
             capture_output=True,
             text=True,
             cwd="/",
-            env={**os.environ, "PYPY_GC_NURSERY": os.environ.get("PYPY_GC_NURSERY", "1M")},
+            env={**os.environ, "PYPY_GC_NURSERY": os.environ.get("PYPY_GC_NURSERY", "1M"),
+                 "PYTHONPATH": os.pathsep.join(str(ROOT / "external" / n / "src") for n in CLONES)},
         )
         if reference.returncode:
             partial.unlink(missing_ok=True)
             return name, False, "reference failed: " + reference.stderr.strip()[-300:]
+        if not partial.is_file() or not partial.stat().st_size:
+            partial.unlink(missing_ok=True)
+            return name, False, "the reference wrote no trace"
         partial.rename(ref)
+    if not ref.stat().st_size:
+        return name, False, f"the reference's cached trace is empty: {ref}"
+    ours.unlink(missing_ok=True)  # never judge an earlier run's trace
     board = subprocess.run(
         ["nice", str(rust), *common, "--out", str(ours)], capture_output=True, text=True
     )
     if board.returncode:
         return name, False, "rust failed: " + board.stderr.strip()[-300:]
+    if not ours.is_file() or not ours.stat().st_size:
+        return name, False, "the Rust side wrote no trace"
     seconds = time.monotonic() - began
     with ref.open() as a, ours.open() as b:
         for number, (left, right) in enumerate(zip(a, b)):
@@ -143,9 +171,12 @@ def main() -> int:
     args.traces = args.traces.resolve()  # the reference runs from / (no stray imports)
     args.traces.mkdir(parents=True, exist_ok=True)
     if args.reference_cache:
-        args.reference_cache = args.reference_cache.resolve()
+        args.reference_cache = args.reference_cache.resolve() / reference_key(HERE / "gameboy_trace.py")
         args.reference_cache.mkdir(parents=True, exist_ok=True)
     todo = [c for c in cases(args.cases) if not args.only or re.search(args.only, c[0])]
+    if not todo:
+        print("NOT RUN: no case of the tables was chosen (0 of 0)")
+        return 2
     todo.sort(key=lambda c: -c[1])  # the longest first, so the pool does not end on one long case
     extra = shlex.split(args.extra)
     failed = 0

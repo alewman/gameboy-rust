@@ -8,8 +8,9 @@
 #
 # The reference is the clone in external/gameboy-python at the commit docs/status.md names. Its
 # traces are kept in external/refcache and its suite results in external/suite-ref (suite-ref.jsonl,
-# audio-ref.txt); what is missing there is made, which takes hours from nothing. When the
-# reference moves, set aside what the move can change.
+# audio-ref.txt), each in a folder named by the reference's commit and the driver scripts' hash;
+# what is missing there is made, which takes hours from nothing. A folder made before that
+# naming, and known to be this reference's, can be moved into place by hand.
 set -uo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 cd "$ROOT" || exit 1
@@ -18,9 +19,13 @@ JOBS=${JOBS:-3}
 REF=external/gameboy-python
 PYTHON=external/venv/bin/python
 OUT=external/ladder
-SUITE=external/suite-ref
-mkdir -p "$OUT" "$SUITE" || exit 1
 fail() { echo "LADDER FAILED: $*"; exit 1; }
+[ -d "$REF/.git" ] || fail "no clone of the reference at $REF"
+[ -z "$(git -C "$REF" status --porcelain --untracked-files=no -- src scripts)" ] || fail "$REF is changed"
+SUITE=external/suite-ref/$(git -C "$REF" rev-parse --short=7 HEAD)-$(cat scripts/suite_jobs.py scripts/suite_ref.py | sha256sum | cut -c1-8)
+mkdir -p "$OUT" "$SUITE" || exit 1
+# never judge an earlier run's output
+rm -f "$OUT/dmg.txt" "$OUT/cgbc.txt" "$OUT/audio.txt" "$OUT/suite-jobs.jsonl" "$OUT/suite-rust.jsonl"
 # the SGB boot ROMs ($SGBBOOT, $SGB2BOOT) are MAME device sets: add the bios-devices directory
 # beside $MAME_ROMPATH's when it is not there already
 if [ -n "${MAME_ROMPATH:-}" ] && [[ $MAME_ROMPATH != *bios-devices* ]]; then
@@ -82,8 +87,10 @@ pics=$(nice $S pictures) || fail "pictures: $pics"
 echo "pictures: all exact"
 
 if [ ! -s "$SUITE/audio-ref.txt" ]; then
-    nice "$PYTHON" "$REF/scripts/gambatte_audio.py" --write "$SUITE/audio-ref.txt" > /dev/null \
+    nice "$PYTHON" "$REF/scripts/gambatte_audio.py" --write "$SUITE/audio-ref.part" > /dev/null \
         || fail "the reference's Gambatte audio"
+    [ -s "$SUITE/audio-ref.part" ] || fail "the reference's Gambatte audio list is empty"
+    mv "$SUITE/audio-ref.part" "$SUITE/audio-ref.txt"
 fi
 nice $S gambatte-audio --write "$OUT/audio.txt" | tail -1 || fail "Gambatte audio"
 cmp -s <(sort "$OUT/audio.txt") <(sort "$SUITE/audio-ref.txt") || fail "Gambatte audio list"
@@ -95,6 +102,7 @@ nice target/release/gameboy-jobs "$OUT/suite-jobs.jsonl" --out "$OUT/suite-rust.
 if [ ! -s "$SUITE/suite-ref.jsonl" ]; then
     nice "$PYTHON" scripts/suite_ref.py "$OUT/suite-jobs.jsonl" --out "$SUITE/suite-ref.part" \
         --jobs "$JOBS" || fail "the reference's suite results"
+    [ -s "$SUITE/suite-ref.part" ] || fail "the reference's suite results are empty"
     mv "$SUITE/suite-ref.part" "$SUITE/suite-ref.jsonl"
 fi
 python3 scripts/suite_compare.py "$SUITE/suite-ref.jsonl" "$OUT/suite-rust.jsonl" > "$OUT/suite.log" \
