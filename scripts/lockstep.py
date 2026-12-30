@@ -55,7 +55,9 @@ DEFAULTS["SGB2BOOT"] = mame_set("sns_rom_sgb2.zip")
 PYTHON = Path(os.environ.get("GAMEBOY_REFERENCE_PYTHON", ROOT / "external" / "venv" / "bin" / "python"))
 
 
-CLONES = ("gameboy-python",)  # external/: the reference (its pyproject pins its cores)
+# external/: the reference, at the commit docs/status.md names (its pyproject pins its cores)
+PINS = {"gameboy-python": "125c71e"}
+CLONES = tuple(PINS)
 
 
 def reference_key(driver: Path) -> str:
@@ -69,8 +71,47 @@ def reference_key(driver: Path) -> str:
                                  capture_output=True, text=True)  # fmt: skip
         if head.returncode or changed.returncode or changed.stdout.strip():
             raise SystemExit(f"external/{name} is no clean clone of the reference: NOT RUN")
+        if head.stdout.strip() != PINS[name]:
+            raise SystemExit(f"NOT RUN: external/{name} is at {head.stdout.strip()}, not {PINS[name]}")
         parts.append(head.stdout.strip())
     return "-".join([*parts, hashlib.sha256(driver.read_bytes()).hexdigest()[:8]])
+
+
+#: Run by the reference's interpreter: the commit a core was installed from (pip's
+#: ``direct_url.json``), or that of the unchanged checkout it is imported from.
+CORE_COMMIT = """
+import importlib.metadata as m, importlib.util as u, json, subprocess, sys
+name = sys.argv[1]
+try:
+    url = json.loads(m.distribution(name).read_text("direct_url.json") or "{}")
+except m.PackageNotFoundError:
+    url = {}
+commit = url.get("vcs_info", {}).get("commit_id")
+if not commit:
+    spec = u.find_spec(name.replace("-", "_")) or u.find_spec(name.replace("-", "_").removesuffix("_python"))
+    if spec is None:
+        raise SystemExit("not installed")
+    git = ["git", "-C", list(spec.submodule_search_locations)[0]]
+    ask = lambda *a: subprocess.run([*git, *a], capture_output=True, text=True, check=True).stdout.strip()
+    commit = ask("rev-parse", "HEAD") + (" with changed files" if ask("status", "--porcelain", "-uno") else "")
+print(commit)
+"""
+
+
+def require_cores() -> None:
+    """Refuse (NOT RUN) an interpreter whose cores are not at the commits the reference's
+    pyproject.toml pins: an installation of an earlier pin looks the same otherwise."""
+    if not PYTHON.exists():
+        return  # only cached traces of this reference can be judged: a missing one fails its case
+    text = (ROOT / "external" / CLONES[0] / "pyproject.toml").read_text()
+    pins = dict(re.findall(r'^\s*"([a-z0-9-]+) @ git\+[^"@]*@([0-9a-f]{40})"', text, re.M))
+    if not {"sm83-python", "gb-apu-python"} <= set(pins):
+        raise SystemExit("NOT RUN: the reference's pyproject.toml pins no cores")
+    for name, wanted in pins.items():
+        found = subprocess.run([str(PYTHON), "-c", CORE_COMMIT, name], capture_output=True, text=True, cwd="/")
+        if found.stdout.strip() != wanted:
+            what = found.stdout.strip()[:60] or found.stderr.strip()[-200:]
+            raise SystemExit(f"NOT RUN: the reference's {name} is {what}, not {wanted[:7]}")
 
 
 def cases(table: Path) -> list[tuple[str, int, str, list[str]]]:
@@ -161,6 +202,8 @@ def main() -> int:
                         help="the save-state round trip: this board saves and reloads its state "
                              "half way through each case (gameboy-trace --save-at)")
     args = parser.parse_args()
+    key = reference_key(HERE / "gameboy_trace.py")
+    require_cores()
     rust = args.rust
     if rust is None:
         manifest = str(ROOT / "Cargo.toml")
@@ -171,7 +214,7 @@ def main() -> int:
     args.traces = args.traces.resolve()  # the reference runs from / (no stray imports)
     args.traces.mkdir(parents=True, exist_ok=True)
     if args.reference_cache:
-        args.reference_cache = args.reference_cache.resolve() / reference_key(HERE / "gameboy_trace.py")
+        args.reference_cache = args.reference_cache.resolve() / key
         args.reference_cache.mkdir(parents=True, exist_ok=True)
     todo = [c for c in cases(args.cases) if not args.only or re.search(args.only, c[0])]
     if not todo:
