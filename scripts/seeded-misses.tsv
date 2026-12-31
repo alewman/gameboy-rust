@@ -1,0 +1,276 @@
+# One-token faults that a random list once found missed, and what became of each: caught (the first test that
+# fails), equivalent (read: why nothing can show it) or open. A fault without a verdict is open, never equivalent.
+# "sweep" is scripts/sweep.py's answer, asked before the last tests: boards that differ; "-" was not asked. 0 is no
+# proof: a test caught 10 of these later. Lines and columns are those of the commit that last changed this
+# file. The camera has its own list (docs/status.md).
+# file	line	column	was	fault	verdict	by, or why	sweep
+src/board.rs	43	37	0x01	0x2	equivalent	A is overwritten by boot_disable_value	0 of 3000
+src/board.rs	53	50	0x00	0x1	equivalent	B is overwritten by the title's sum	0 of 3000
+src/board.rs	209	42	4	5	equivalent	4 or 5 dots left: both are under 4 after the next cycle	0 of 3000
+src/board.rs	351	27	0x7F	0x80	equivalent	$FF80-$FFFE are 127 bytes: the 128th is never addressed (a saved state is a byte longer)	0 of 3000
+src/board.rs	372	28	false	true	equivalent	every step sets it before a fetch reads it	0 of 3000
+src/board.rs	505	27	140	141	caught	edges:where_the_beam_and_div_are_without_a_boot_rom	-
+src/board.rs	545	51	0x04	0x5	equivalent	only bit 3 of the kept KEY0 is read	0 of 3000
+src/board.rs	639	50	false	true	equivalent	late counts only during a dispatch's low-byte push; this is between two steps	0 of 3000
+src/board.rs	761	27	1	2	caught	edges:a_color_that_wakes_from_stop_has_its_memories_back	-
+src/board.rs	766	55	2	3	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	805	39	-	+	equivalent	IRQ_LEAD is 1, so sub is 0 here	0 of 3000
+src/board.rs	817	45	==	!=	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	817	48	1	2	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	827	33	<	<=	equivalent	at most 7 dots are left when queued (sub 3 and a delay of 4; sub 4 takes the other way), so never 4 after a cycle	0 of 3000
+src/board.rs	828	63	false	true	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	852	49	==	!=	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	901	31	&	|	caught	edges:a_div_write_clocks_the_apu_when_the_bit_was_high	-
+src/board.rs	901	72	0x1000	0x1001	equivalent	DIV's counter moves in steps of 4 from a multiple of 4: bit 0 is never set	0 of 3000
+src/board.rs	954	21	>	>=	equivalent	the skew is 1 or -2, never 0	-
+src/board.rs	1003	52	!	(taken out)	caught	edges:stop_has_its_second_byte_unless_an_interrupt_is_pending	-
+src/board.rs	1011	24	2	3	equivalent	only compared with 0 and with > 1	0 of 3000
+src/board.rs	1012	43	2	3	caught	edges:the_time_goes_on_in_stop	0 of 3000
+src/board.rs	1052	45	false	true	caught	edges:a_joypad_interrupt_raised_by_its_own_dispatch_is_lost	-
+src/board.rs	1104	48	24	25	caught	edges:the_bus_log_has_a_field_for_each_part	-
+src/board.rs	1155	34	<	<=	caught	edges:a_write_on_the_bus_of_an_oam_dma_goes_to_the_oam	0 of 3000
+src/board.rs	1170	30	&&	||	equivalent	the first cycle after a wake-up is a fetch, which ends STOP; the CPU is never stopped with the board's flag at 0	0 of 3000
+src/board.rs	1199	24	<	<=	equivalent	$FE00-$FEFF returned above	0 of 3000
+src/board.rs	1319	22	0xA000	0xa001	equivalent	$A000 returned above	0 of 3000
+src/board.rs	1328	46	0	1	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1339	24	0xE0	0xe1	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1370	31	0	1	caught	pins:nor_with_many_more_seeds	-
+src/board.rs	1406	89	13	14	caught	edges:an_oam_dma_from_the_vram_reads_the_bank_that_is_mapped	0 of 3000
+src/board.rs	1416	17	..=	..	caught	edges:the_wave_ram_from_its_first_byte_to_its_last	-
+src/board.rs	1466	13	0x50	0x51	caught	edges:ff50_shows_whether_the_boot_rom_is_mapped	0 of 3000
+src/board.rs	1533	54	&	|	caught	edges:a_serial_interrupt_waits_through_a_write_to_sc	-
+src/board.rs	1536	35	&=	|=	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	-
+src/board.rs	1536	38	!	(taken out)	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
+src/board.rs	1536	39	8	9	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
+src/board.rs	1570	39	2	3	equivalent	as board.rs 1536	0 of 3000
+src/board.rs	1611	49	0xC	0xd	caught	edges:a_boot_program_chooses_compatibility_with_key0	-
+src/board.rs	1676	33	0xE000	0xe001	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1772	41	0xE000	0xe001	caught	edges:a_vram_dma_that_leaves_the_wram_reads_no_more	-
+src/boot.rs	146	13	==	!=	caught	boot_search:the_open_boot_rom_is_a_dmgs_alone	-
+src/cartridge/header.rs	50	24	true	false	equivalent	cartridge_type's second value, has RAM, is dropped	-
+src/cartridge/header.rs	53	23	true	false	equivalent	as 50	-
+src/cartridge/header.rs	54	23	true	false	equivalent	as 50	-
+src/cartridge/header.rs	61	24	true	false	equivalent	as 50	-
+src/cartridge/header.rs	69	30	true	false	equivalent	has_battery is not asked for a MBC6: it always saves	-
+src/cartridge/header.rs	70	24	true	false	equivalent	as 50	-
+src/cartridge/header.rs	73	45	false	true	equivalent	has_rumble is read by the MBC5 alone; the header test leaves the camera's row out on purpose	-
+src/cartridge/header.rs	74	25	true	false	equivalent	as 50	-
+src/cartridge/header.rs	75	36	true	false	caught	edges:what_a_types_name_says_and_how_big_the_image_is	-
+src/cartridge/header.rs	140	64	2	3	caught	edges:what_a_types_name_says_and_how_big_the_image_is	-
+src/cartridge/huc.rs	224	37	..	..=	caught	huc:huc3_leaves_6000_and_the_clocks_neighbour_alone	-
+src/cartridge/huc.rs	229	63	0x800	0x801	caught	huc:huc3_an_event_moves_by_an_odd_minute_too	-
+src/cartridge/huc.rs	243	34	0x07	0x8	caught	huc:huc3_has_one_bit_at_07_when_it_is_written_alone	-
+src/cartridge/huc.rs	310	51	0x7C	0x7d	equivalent	bit 0 is set by the $83 already	-
+src/cartridge/huc.rs	325	23	0x6000	0x6001	caught	huc:huc3_leaves_6000_and_the_clocks_neighbour_alone	-
+src/cartridge/huc.rs	360	42	&&	||	equivalent	the only caller, load_ram, asks both first	-
+src/cartridge/mbc6.rs	143	56	0	1	caught	mbc6:an_unknown_flash_command_is_forgotten	-
+src/cartridge/mbc6.rs	282	28	false	true	caught	mbc6:the_flash_is_off_at_power_on	-
+src/cartridge/mbc6.rs	355	36	0x08	0x9	caught	mbc6:only_bit_3_shows_the_flash_in_both_windows	-
+src/cartridge/mbc6.rs	372	13	&&	||	caught	edges:an_mbc6_saves_a_flash_with_one_part_written	-
+src/cartridge/mbc7.rs	81	22	0	1	equivalent	decode sets it before anything reads it	-
+src/cartridge/mbc7.rs	83	24	0	1	equivalent	busy_until is 0, so busy() is false either way	-
+src/cartridge/mbc7.rs	103	24	<=	<	equivalent	a busy time starts in a write's cycle; the next access is a cycle later	-
+src/cartridge/mbc7.rs	197	27	..	..=	equivalent	the index past the end wraps to word 0, which gets the same value again	-
+src/cartridge/mbc7.rs	272	21	0xB000	0xb001	equivalent	$B000 is register 0, which reads $FF as well	-
+src/cartridge/mbc7.rs	299	26	..	..=	caught	edges:an_mbc7_has_no_registers_from_b000_on	-
+src/cartridge/mod.rs	76	25	+	-	equivalent	both offsets it is called with fit whole	-
+src/cartridge/mod.rs	173	19	0	1	caught	edges:an_mbc1_starts_in_banking_mode_0	-
+src/cartridge/mod.rs	238	22	0	1	equivalent	bit 0 of the low bank is never masked, and 0 counts as 1 in the upper window	-
+src/cartridge/mod.rs	306	27	..	..=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	306	63	0	1	equivalent	no cartridge has 1 byte of RAM	-
+src/cartridge/mod.rs	335	49	>	>=	caught	edges:ram_that_is_not_there_can_be_enabled	-
+src/cartridge/mod.rs	335	51	0	1	equivalent	as 306	-
+src/cartridge/mod.rs	370	38	0	1	equivalent	as 306	-
+src/cartridge/mod.rs	386	24	0x8000	0x8001	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	413	29	0xC000	0xc001	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	476	29	<	<=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	482	38	0	1	equivalent	as 306	-
+src/cartridge/mod.rs	485	39	0x0C	0xd	caught	huc:mbc3_a_hole_takes_no_write	-
+src/cartridge/mod.rs	496	44	0x40	0x41	caught	edges:bit_6_alone_maps_an_mmm01s_game	-
+src/cartridge/mod.rs	520	34	..	..=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	554	9	0	1	equivalent	vin() is called by nothing	-
+src/cartridge/mod.rs	619	21	break	continue	equivalent	after one trailer is off, no size fits the other length	-
+src/cartridge/mod.rs	823	24	0x80	0x81	equivalent	bit 0 is replaced at the end of the function	-
+src/cartridge/mod.rs	839	17	0	1	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	839	33	1	2	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	839	66	>	>=	equivalent	at 3600 both ways give the same time	-
+src/cartridge/mod.rs	898	23	1	2	caught	mappers:mbc3_latches_on_any_write,mbc3_select_is_four_bits_with_holes;huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	902	23	3	4	caught	mappers:mbc3_select_is_four_bits_with_holes	-
+src/cartridge/mod.rs	907	43	-	+	caught	huc:mbc3_a_halted_clock_goes_on_within_its_second	-
+src/cartridge/tama5.rs	40	45	6	7	caught	tama5:its_minutes_and_its_place_on_the_connector	-
+src/cartridge/tama5.rs	43	37	4	5	caught	tama5:its_minutes_and_its_place_on_the_connector	-
+src/cartridge/tama5.rs	187	20	1	2	equivalent	January has 31 days in the last arm too	-
+src/cartridge/tama5.rs	187	24	12	13	caught	tama5:a_month_that_no_calendar_shows_has_31_days	-
+src/cartridge/tama5.rs	190	13	31	32	caught	tama5:a_month_that_no_calendar_shows_has_31_days	-
+src/cartridge/tama5.rs	270	14	<	<=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/tama5.rs	291	20	..	..=	caught	tama5:its_minutes_and_its_place_on_the_connector	-
+src/cartridge/tama5.rs	291	22	0xC000	0xc001	caught	tama5:its_minutes_and_its_place_on_the_connector	-
+src/cartridge/tama5.rs	330	27	<	<=	caught	tama5:a_command_from_c0_on_does_nothing	-
+src/dma.rs	70	20	0	1	equivalent	a start sets it, and nothing reads it before	0 of 3000
+src/dma.rs	73	24	false	true	equivalent	the first cycle clears it, with no DMA to end	0 of 3000
+src/joypad.rs	46	26	0x10	0x11	equivalent	select keeps bits 4 and 5 alone	-
+src/machines.rs	150	31	false	true	equivalent	wave_ram_while_on_glitch is read by nothing	0 of 3000
+src/machines.rs	165	24	false	true	caught	edges:a_stat_write_asks_for_an_interrupt_on_a_monochrome_machine	-
+src/pixels.rs	194	19	0	1	equivalent	every dot sets it first	0 of 3000
+src/pixels.rs	202	24	0	1	equivalent	set at the end of every dot; the first pixel comes later	0 of 3000
+src/pixels.rs	213	21	0	1	equivalent	used unread only under a DMA at the first scan of all: Y 0 and Y 1 are both above the lines scanned	0 of 3000
+src/pixels.rs	214	21	0	1	equivalent	as 213: no object is found, so X is not looked at	0 of 3000
+src/pixels.rs	226	27	false	true	equivalent	reset_fetcher sets it before the first use	0 of 3000
+src/pixels.rs	227	27	false	true	equivalent	reset_fetcher sets it before the first use	0 of 3000
+src/pixels.rs	231	23	false	true	equivalent	reset_fetcher sets it before the first use	0 of 3000
+src/pixels.rs	235	23	0	1	equivalent	reset_fetcher sets it before the first use	0 of 3000
+src/pixels.rs	239	24	0	1	equivalent	reset_fetcher sets it before the first use	0 of 3000
+src/pixels.rs	324	34	0x7FFF	0x8000	caught	edges:a_screen_that_is_off_is_white	0 of 3000
+src/pixels.rs	351	18	>=	>	equivalent	called with 0 to 39 only	0 of 3000
+src/pixels.rs	395	28	0	1	equivalent	a tile's first dot sets it before it is read	0 of 3000
+src/pixels.rs	396	29	0	1	equivalent	a tile's data dots set it before it is read	0 of 3000
+src/pixels.rs	478	23	false	true	equivalent	read by the fetcher alone: pixels() sets it first, and the line's start clears it for discard()	0 of 3000
+src/pixels.rs	513	84	0x80	0x81	equivalent	reached outside Color mode only, where the attribute's low nybble was cleared	0 of 3000
+src/pixels.rs	515	28	&	|	caught	edges:a_still_picture_is_the_same_on_both_colors	-
+src/pixels.rs	520	33	0x10	0x11	equivalent	as 513	-
+src/pixels.rs	697	38	&	|	caught	pins:nor_with_many_more_seeds	-
+src/pixels.rs	818	32	0	1	equivalent	its only caller has tested LCDC.5	0 of 3000
+src/pixels.rs	838	24	0x20	0x21	equivalent	the next dot takes the same way, unless LCDC.5 were off for a single dot; two writes are 2 dots apart at least	0 of 3000
+src/pixels.rs	942	13	0	1	equivalent	outside Color mode only the pixel's two colour bits are used, and flip and bank stay 0	0 of 3000
+src/pixels.rs	1008	61	&	|	caught	edges:nothing_at_these_edges_has_moved	-
+src/pixels.rs	1062	79	<	<=	equivalent	an object is not merged with itself	0 of 3000
+src/pngread.rs	23	17	8	9	caught	edges:the_png_reader_takes_no_file_that_ends_in_a_chunks_head	-
+src/pngread.rs	39	39	3	4	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	48	9	3	4	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	74	78	-	+	caught	edges:the_png_reader	-
+src/pngread.rs	75	27	<=	<	equivalent	on a tie a = b, or c is as near only when all three are equal	-
+src/pngread.rs	89	27	8	9	caught	edges:the_png_reader	-
+src/pngread.rs	90	37	/	*	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	90	80	1	2	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	91	25	1u16	2u16	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	91	42	1	2	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	115	19	0	1	caught	edges:the_png_reader,the_png_reader_knows_the_four_greys	-
+src/pngread.rs	128	36	*	+	caught	edges:the_png_reader_knows_the_four_greys	-
+src/pngread.rs	129	61	0	1	caught	edges:the_png_reader_knows_the_four_greys	-
+src/pngread.rs	130	63	85	86	caught	edges:the_png_reader_knows_the_four_greys	-
+src/pngread.rs	134	22	3	4	caught	edges:the_png_reader_knows_the_four_greys	-
+src/pngread.rs	153	31	|	&	caught	edges:the_png_reader	-
+src/pngread.rs	160	42	%	/	equivalent	no eight-bit value lies half way between two of five bits	-
+src/pngread.rs	160	46	0	1	equivalent	no eight-bit value lies half way between two of five bits	-
+src/ppu.rs	78	32	1	2	equivalent	the constant is only compared with 0	0 of 3000
+src/ppu.rs	92	32	1	2	equivalent	the constant is only compared with 0	0 of 3000
+src/ppu.rs	112	26	0	1	equivalent	the history's newest entry is LCDC itself	0 of 3000
+src/ppu.rs	174	33	2	3	caught	edges:nothing_at_these_edges_has_moved	0 of 3000
+src/ppu.rs	212	32	2	3	equivalent	the ticket's read asks for step 0, so this entry is never compared	-
+src/ppu.rs	246	26	16	17	equivalent	the entry added is shifted out again before it is read	0 of 3000
+src/ppu.rs	441	34	8	9	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	444	39	1	2	equivalent	only its bit 0 is read, and in Color mode alone	0 of 3000
+src/ppu.rs	446	26	0	1	caught	edges:a_color_finds_palettes_of_0_at_power_on	0 of 3000
+src/ppu.rs	465	23	false	true	caught	pins:nor_with_many_more_seeds	-
+src/ppu.rs	467	27	0	1	equivalent	every raise sets it first	0 of 3000
+src/ppu.rs	471	22	0	1	equivalent	a skip-boot leaves the access at dots 1 mod 4 and LY would change at 455; an LCD start or a speed switch sets it	0 of 3000
+src/ppu.rs	472	19	0	1	equivalent	tick sets it first	0 of 3000
+src/ppu.rs	505	26	false	true	equivalent	window_used and window_line feed each other only	0 of 3000
+src/ppu.rs	506	22	false	true	equivalent	each mode 3 clears it at its start, and it is read at one's end	0 of 3000
+src/ppu.rs	583	26	==	!=	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	606	50	3	4	equivalent	in mode 3 STAT's mode, 4 dots behind, is 2 or 3 already	0 of 3000
+src/ppu.rs	762	50	+	-	equivalent	as 505	0 of 3000
+src/ppu.rs	793	35	0	1	equivalent	used for bit 1 alone, whose every raise sets it first	-
+src/ppu.rs	796	27	<	<=	equivalent	line 144 took the branch above	0 of 3000
+src/ppu.rs	800	24	==	!=	caught	edges:nothing_at_these_edges_has_moved	0 of 3000
+src/ppu.rs	812	38	>=	>	caught	edges:the_oam_bug_ends_with_the_last_drawn_line	-
+src/ppu.rs	816	13	0	1	equivalent	the row 0 does nothing either	0 of 3000
+src/ppu.rs	835	29	2	3	equivalent	every call has w = 0	0 of 3000
+src/ppu.rs	872	46	16	17	caught	edges:a_tall_object_lengthens_sixteen_lines	-
+src/ppu.rs	889	25	3	4	equivalent	set again at dot 80, in the same dot	0 of 3000
+src/ppu.rs	935	30	1	2	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	939	42	false	true	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	942	30	!=	==	equivalent	t1_x is read by nothing but its own copy	0 of 3000
+src/ppu.rs	942	51	>	>=	equivalent	t1_x is read by nothing but its own copy	0 of 3000
+src/ppu.rs	942	63	&	|	equivalent	t1_x is read by nothing but its own copy	-
+src/ppu.rs	949	27	==	!=	equivalent	the ticket is read by nothing but its own copy	0 of 3000
+src/ppu.rs	949	89	&&	||	equivalent	the ticket is read by nothing but its own copy	0 of 3000
+src/ppu.rs	949	97	==	!=	equivalent	the ticket is read by nothing but its own copy	0 of 3000
+src/ppu.rs	987	30	==	!=	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1003	58	!=	==	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1009	28	!=	==	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1055	34	-	+	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1065	15	false	true	equivalent	one key, still unlike all others	0 of 3000
+src/ppu.rs	1065	29	5	6	caught	pins:nor_with_many_more_seeds	-
+src/ppu.rs	1086	21	8	9	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1087	44	<	<=	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1087	46	8	9	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1088	39	255	256	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1090	58	0	1	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1094	51	|	&	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1097	23	!=	==	equivalent	the timing PPU's object pixels: fetched, merged and dropped, never drawn	0 of 3000
+src/ppu.rs	1151	29	..	..=	equivalent	WX_LAG is 1, so 7 there is the WX that x + 7 is compared with	0 of 3000
+src/ppu.rs	1151	31	7	8	equivalent	WX_LAG is 1, so 7 there is the WX that x + 7 is compared with	-
+src/ppu.rs	1167	17	&&	||	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1167	28	==	!=	caught	edges:nothing_at_these_edges_has_moved	0 of 3000
+src/ppu.rs	1171	31	==	!=	caught	edges:nothing_at_these_edges_has_moved	0 of 3000
+src/ppu.rs	1180	30	&	|	caught	edges:a_window_lengthens_no_line_while_the_background_is_off	-
+src/ppu.rs	1195	62	+	-	equivalent	as 505	0 of 3000
+src/ppu.rs	1195	64	1	2	equivalent	as 505	-
+src/ppu.rs	1195	69	255	256	equivalent	as 505	0 of 3000
+src/ppu.rs	1269	81	0x20	0x21	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1273	63	-	+	equivalent	LINE0_LEAD is 0, so this branch is never taken	0 of 3000
+src/ppu.rs	1372	18	<	<=	caught	pins:nor_with_many_more_seeds;edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1383	36	0x20	0x21	equivalent	STAT's low bits are masked off when it is written: bit 0 is never set	0 of 3000
+src/ppu.rs	1390	45	==	!=	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1405	29	0x10	0x11	equivalent	STAT's low bits are masked off when it is written: bit 0 is never set	-
+src/ppu.rs	1405	97	4	5	equivalent	what a write at dot 4 raises is hidden until its cycle ends, before anything reads IF; open again without the STAT mend (3 of 3000 boards)	0 of 3000
+src/ppu.rs	1412	64	0	1	caught	pins:nor_with_many_more_seeds;edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1510	40	..	..=	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1528	20	4	5	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1542	35	0x40	0x41	equivalent	STAT's low bits are masked off when it is written: bit 0 is never set	0 of 3000
+src/ppu.rs	1578	24	<	<=	equivalent	wy_hit set on line 144 is cleared at line 0 and not read between	0 of 3000
+src/ppu.rs	1612	24	0x20	0x21	caught	edges:only_bits_3_to_6_of_stat_can_be_written	-
+src/ppu.rs	1617	35	-	+	caught	pins:nor_with_many_more_seeds;edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1626	37	0x08	0x9	caught	edges:only_bits_3_to_6_of_stat_can_be_written	-
+src/ppu.rs	1627	29	false	true	equivalent	the next cycle clears it, and one cycle has one write	0 of 3000
+src/ppu.rs	1643	32	0x78	0x79	equivalent	for one evaluation, which looks at bits 3 to 6 alone	0 of 3000
+src/ppu.rs	1654	49	!	(taken out)	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1668	30	0	1	equivalent	the next cycle clears 1 as well	0 of 3000
+src/ppu.rs	1708	44	0x20	0x21	equivalent	the compare asks for LCDC.5 itself, and setting that later starts the wait anew	0 of 3000
+src/ppu.rs	1791	62	0	1	equivalent	LYC_WAIT_CGB is 4: neither 0 nor 1	0 of 3000
+src/ppu.rs	1796	37	5	6	caught	edges:nothing_at_these_edges_has_moved;pins:nor_with_many_more_seeds	-
+src/ppu.rs	1796	69	!	(taken out)	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1802	35	0x40	0x41	equivalent	STAT's low bits are masked off when it is written: bit 0 is never set	0 of 3000
+src/ppu.rs	1802	40	!=	==	caught	edges:nothing_at_these_edges_has_moved	-
+src/ppu.rs	1824	23	0	1	equivalent	LY_LEAD is 0, and no dot reaches the line's end	0 of 3000
+src/ppu.rs	1824	90	<	<=	equivalent	LY_LEAD is 0, and no dot reaches the line's end	0 of 3000
+src/ppu.rs	1824	92	143	144	equivalent	LY_LEAD is 0, and no dot reaches the line's end	-
+src/serial.rs	141	18	&	|	caught	edges:a_text_on_the_serial_port_has_the_bytes_that_were_started	-
+src/sgb.rs	96	50	0x294A	0x294b	caught	sgb:the_default_palettes_are_greys	-
+src/sgb.rs	105	15	0	1	caught	sgb:every_button_of_a_pad	-
+src/sgb.rs	111	16	6	7	caught	sgb:every_button_of_a_pad	-
+src/sgb.rs	148	25	5	6	equivalent	a tag, compared with itself by name	-
+src/sgb.rs	178	12	1	2	caught	sgb:what_a_command_holds_the_fade_up_for	-
+src/sgb.rs	181	12	3	4	caught	sgb:what_a_command_holds_the_fade_up_for	-
+src/sgb.rs	184	6	0x15	0x16	caught	sgb:what_a_command_holds_the_fade_up_for	-
+src/sgb.rs	225	31	1	2	equivalent	the length is not read for a U8 field	-
+src/sgb.rs	240	33	1	2	equivalent	as 225	-
+src/sgb.rs	373	27	0	1	equivalent	a command's first packet clears it	-
+src/sgb.rs	386	30	0	1	caught	sgb:the_attribute_files_start_as_palette_0	-
+src/sgb.rs	387	25	0	1	caught	sgb:the_borders_tiles_start_empty	-
+src/sgb.rs	388	33	0	1	caught	sgb:the_borders_tiles_start_empty	-
+src/sgb.rs	437	50	0x20	0x21	equivalent	P1's select keeps bits 4 and 5 alone	-
+src/sgb.rs	457	21	0x20	0x21	equivalent	as 437	-
+src/sgb.rs	506	29	0u8	1u8	equivalent	all 4096 bytes are written after	-
+src/sgb.rs	512	31	0u8	1u8	equivalent	eight shifts push it out	-
+src/sgb.rs	699	37	2	3	equivalent	only compared with 0	-
+src/sgb.rs	701	37	2	3	equivalent	only compared with 0	-
+src/sgb.rs	915	32	>>	<<	caught	sgb:the_four_planes_of_a_border_tile	-
+src/sgb.rs	1100	24	+=	-=	equivalent	the last field: the position is not used again	-
+src/state.rs	87	30	4	5	caught	edges:a_state_keeps_each_of_the_cpus_flags	-
+src/state.rs	106	23	<	<=	equivalent	a state this short is refused by the decoder too (another message)	-
+src/state.rs	106	25	8	9	equivalent	a state this short is refused by the decoder too (another message)	-
+src/testrom.rs	15	49	21	22	caught	edges:a_mooneye_test_ends_with_its_registers	-
+src/testrom.rs	63	45	==	!=	caught	edges:a_mooneye_test_ends_with_its_registers	-
+src/testrom.rs	71	27	false	true	caught	edges:a_mooneye_test_ends_with_its_registers	-
+src/testrom.rs	76	38	*	+	caught	edges:a_rom_that_never_ends_gets_its_frames_and_no_more	-
+src/testrom.rs	80	15	+=	-=	caught	edges:a_text_on_the_serial_port_has_the_bytes_that_were_started	-
+src/testrom.rs	88	17	||	&&	caught	edges:a_text_on_the_serial_port_has_the_bytes_that_were_started	-
+src/testrom.rs	109	40	4	5	caught	edges:a_text_in_the_ram_is_blarggs_only_with_his_signature	-
+src/testrom.rs	109	65	&&	||	caught	edges:a_text_in_the_ram_is_blarggs_only_with_his_signature	-
+src/testrom.rs	110	33	4	5	caught	edges:a_text_in_the_ram_is_blarggs_only_with_his_signature	-
+src/testrom.rs	134	28	0x8000	0x8001	caught	edges:an_early_microtest_leaves_a_flag_in_the_vram	-
+src/testrom.rs	142	24	0x02	0x3	caught	edges:a_microtest_leaves_what_it_got_what_it_expected_and_its_result	-
+src/testrom.rs	143	67	0	1	caught	edges:a_microtest_leaves_what_it_got_what_it_expected_and_its_result	-
+src/timer.rs	50	24	false	true	equivalent	cleared at the end of the first cycle, a fetch	0 of 3000
