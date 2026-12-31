@@ -678,3 +678,17 @@ fn the_attribute_files_start_as_palette_0() {
         assert!(sgb(&gb).attr_map.iter().all(|&palette| palette == 0));
     }
 }
+
+/// No document.
+#[test]
+fn the_borders_tiles_start_empty() {
+    let gb = sgb_machine();
+    let tiles = [&sgb(&gb).tiles, &sgb(&gb).tiles_pending];
+    assert_eq!(tiles, [&vec![0u8; 256 * 32]; 2]);
+}
+
+/// The reference's docs/sgb.md: evenly from white to black.
+#[test]
+fn the_default_palettes_are_greys() {
+    assert_eq!(GREY_RAMP, [31, 21, 10, 0].map(|level| level * 0x421));
+}

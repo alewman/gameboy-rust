@@ -1041,3 +1041,69 @@ fn huc3_has_one_bit_at_07_when_it_is_written_alone() {
         assert_eq!(get(&mut cart, 0x07, 1), [value & 1]);
     }
 }
+
+/// HuC3.md: there is no register from $6000 on.
+#[test]
+fn huc3_leaves_6000_and_the_clocks_neighbour_alone() {
+    let mut cart = huc3();
+    cart.write(0x4000, 2, 0);
+    for address in [0x6000, 0x7FFF] {
+        cart.write(address, 1, 0);
+        assert_eq!(h3(&mut cart).ramb, 2);
+    }
+    h3(&mut cart).memory[0x16] = 5;
+    set_clock(&mut cart, 77, 5);
+    assert_eq!(h3(&mut cart).memory[0x16], 5);
+}
+
+/// rtc3test's "Invalid rollovers": also when the clock is read hours later.
+#[test]
+fn mbc3_a_field_out_of_range_wraps_without_a_carry() {
+    for (register, value, wait) in [(8, 61, 3), (9, 62, 120), (10, 30, 7200)] {
+        for more in [0, 7200, 40_000] {
+            let mut cart = mbc3(Clock::Board);
+            cart.write(0x0000, 0x0A, 0);
+            cart.write(0x4000, register, 0);
+            cart.write(0xA000, value, 0);
+            let t = (wait + more) * CLOCK_SECOND;
+            let shown = [8, 9, 10, 11].map(|register| read_clock(&mut cart, register, t) as u64);
+            assert_eq!(shown, [more % 60, more / 60 % 60, more / 3600, 0]);
+        }
+    }
+}
+
+#[test]
+fn mbc3_a_halted_clock_goes_on_within_its_second() {
+    let mut cart = mbc3(Clock::Board);
+    cart.write(0x0000, 0x0A, 0);
+    let quarter = CLOCK_SECOND / 4;
+    for (at, control) in [(9, 0x40), (29, 0x00)] {
+        read_clock(&mut cart, 0x0C, at * quarter);
+        cart.write(0xA000, control, at * quarter);
+    }
+    let shown = [29, 31, 32, 35, 36].map(|at| read_clock(&mut cart, 8, at * quarter));
+    assert_eq!(shown, [2, 2, 3, 3, 4]);
+}
+
+/// As the clock does.
+#[test]
+fn huc3_an_event_moves_by_an_odd_minute_too() {
+    let mut cart = huc3();
+    put(&mut cart, 0x58, &nybbles(5, 0));
+    set_clock(&mut cart, 1, 0);
+    assert_eq!(get(&mut cart, 0x58, 6), nybbles(6, 0));
+}
+
+/// MBC3.md: $00-$03 and $08-$0C are all there is.
+#[test]
+fn mbc3_a_hole_takes_no_write() {
+    let mut cart = mbc3(Clock::Board);
+    cart.write(0x0000, 0x0A, 0);
+    for select in [4, 5, 6, 7, 13, 14, 15] {
+        cart.write(0x4000, select, 0);
+        cart.write(0xA000, 0xFF, 0);
+    }
+    let shown = [8, 9, 10, 11, 12].map(|at| read_clock(&mut cart, at, CLOCK_SECOND));
+    assert_eq!(shown, [1, 0, 0, 0, 0]);
+    assert!(cart.ram.iter().all(|&byte| byte != 0xFF));
+}

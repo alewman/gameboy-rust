@@ -4,19 +4,22 @@
 //!
 //! Against Pan Docs: MBC1.md, MBC3.md, MBC5.md, MBC6.md, MBC7.md, MMM01.md, Memory_Map.md,
 //! STAT.md, LCDC.md, VDMA.md, Audio.md, Audio_details.md, OAM_Corruption_Bug.md, CGB_Registers.md,
-//! Serial_Data_Transfer_(Link_Cable).md. What needs the helpers of a cartridge's or the Super Game
-//! Boy's file is at the end of that file. The last part is PINS, not truths: `pins.rs`'s first
-//! lines hold for them too, and the hashes are the reference's.
+//! Serial_Data_Transfer_(Link_Cable).md, The_Cartridge_Header.md, Reducing_Power_Consumption.md.
+//! What needs the helpers of a cartridge's or the Super Game Boy's file is at the end of that file.
+//! The last part is PINS, not truths: `pins.rs`'s first lines hold for them too, and the hashes are
+//! the reference's.
 
 mod common;
 
 use std::io::Write;
 
 use common::*;
+use gameboy_rust::cartridge::header::{parse_header, Header};
 use gameboy_rust::cartridge::Mapper;
 use gameboy_rust::machines::MACHINES;
 use gameboy_rust::pngread::{read_rgb555, read_rgb888, read_shades};
-use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial};
+use gameboy_rust::ppu::IRQ_LEAD;
+use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial, run_microtest, run_mooneye};
 use gameboy_rust::{load_cartridge, machine, Cartridge, Clock, GameBoy};
 use sha2::{Digest, Sha256};
 
@@ -327,6 +330,22 @@ fn a_serial_interrupt_waits_through_a_write_to_sc() {
     assert_eq!(gb.cpu.if_ & 0x08, 0x08);
 }
 
+/// The reasons stand in board.rs, at each skip-boot: OBSERVED, FITTED or HYPOTHESIS.
+#[test]
+fn where_the_beam_and_div_are_without_a_boot_rom() {
+    for (key, cgb, line, dot, counter) in [
+        ("dmg", 0, 153, 396, 0xABC8),
+        ("dmg-0", 0, 0x91, 228, 0x1880),
+        ("sgb", 0, 153, 140, 0xD844),
+        ("sgb2", 0, 153, 140, 0xD844),
+        ("cgb", 0x80, 144, 164, 0x1E9C),
+    ] {
+        let gb = power_on(&image(&LOOP, 0, cgb, 0), key);
+        let got = (gb.hw.ppu.ly, gb.hw.ppu.dot - IRQ_LEAD, gb.hw.timer.counter);
+        assert_eq!(got, (line, dot, counter), "{key}");
+    }
+}
+
 /// STAT.md, "Spurious STAT interrupts": also when it writes $00, here in VBlank.
 #[test]
 fn a_stat_write_asks_for_an_interrupt_on_a_monochrome_machine() {
@@ -366,6 +385,172 @@ fn the_wave_ram_from_its_first_byte_to_its_last() {
     }
     for low in 0x30..0x40 {
         assert_eq!(read(&mut gb, 0xFF00 | low), (low * 5) as u8);
+    }
+}
+
+/// The_Cartridge_Header.md, "0147"; the clocks of $FD and $FE, and 32 KiB for a size byte that is
+/// not in its table, are the reference's own.
+#[test]
+fn what_a_types_name_says_and_how_big_the_image_is() {
+    let kinds: Vec<u8> = (0..0x23).chain([0xFD, 0xFE, 0xFF]).collect();
+    let with = |has: fn(&Header) -> bool| {
+        let of = |&&kind: &&u8| {
+            let mut rom = image(&[], kind, 0, 0);
+            rom[0x148] = 0x52;
+            has(&parse_header(&rom))
+        };
+        kinds.iter().filter(of).copied().collect::<Vec<u8>>()
+    };
+    assert_eq!(with(|header| header.rom_banks == 2), kinds);
+    assert_eq!(with(|header| header.has_timer), [0x0F, 0x10, 0xFD, 0xFE]);
+    assert_eq!(with(|header| header.has_rumble), [0x1C, 0x1D, 0x1E, 0x22]);
+}
+
+/// At the speed of the CPU's cycles: half a cycle's dots in double speed.
+#[test]
+fn the_time_goes_on_in_stop() {
+    for double in [false, true] {
+        let mut gb = power_on(&image(&[0x10, 0x00, 0x18, 0xFE], 0, 0x80, 0), "cgb");
+        double_speed(&mut gb, double);
+        while !gb.cpu.stopped {
+            gb.step();
+        }
+        let (time, frames) = (gb.hw.t, gb.hw.ppu.frames);
+        cycles(&mut gb, 114 * 154 * 2);
+        assert!(gb.cpu.stopped);
+        assert_eq!(gb.hw.t - time, (456 * 154 * 2) >> double as u32);
+        assert_eq!(gb.hw.ppu.frames - frames, 2 >> double as u32);
+    }
+}
+
+/// The store in board.rs, after Gambatte's oamdma_src*_busypush*: a DMG's cartridge gives way, its
+/// WRAM does not.
+#[test]
+fn a_write_on_the_bus_of_an_oam_dma_goes_to_the_oam() {
+    for page in [0x00u16, 0xBF, 0xC0, 0xDF] {
+        let mut gb = board("dmg");
+        gb.hw.cartridge.rom.fill(0x3C);
+        gb.hw.wram.fill(0x3C);
+        write(&mut gb, 0xFF46, page as u8);
+        cycles(&mut gb, 10);
+        let index = gb.hw.ppu.dma.index;
+        write(&mut gb, page << 8 | 0x10, 0x55);
+        cycles(&mut gb, 3);
+        let moved = if page == 0xBF { 0xFF } else { 0x3C };
+        let written = if page < 0xC0 { 0x55 } else { 0x14 };
+        assert_eq!(gb.hw.ppu.oam[index - 1..index + 2], [moved, written, moved]);
+    }
+}
+
+/// CGB_Registers.md, "FF4F".
+#[test]
+fn an_oam_dma_from_the_vram_reads_the_bank_that_is_mapped() {
+    let mut gb = quiet("cgb");
+    gb.hw.ppu.vram = Rng::new(5).bytes(0x4000);
+    for bank in [0, 1] {
+        write(&mut gb, 0xFF4F, bank as u8);
+        write(&mut gb, 0xFF46, 0x9E);
+        cycles(&mut gb, 170);
+        let source = &gb.hw.ppu.vram[bank * 0x2000 + 0x1E00..][..160];
+        assert_eq!(gb.hw.ppu.oam, source);
+    }
+}
+
+/// On a Color. No document: Pan Docs has it as written only.
+#[test]
+fn ff50_shows_whether_the_boot_rom_is_mapped() {
+    let cart = load_cartridge(&image(&LOOP, 0, 0, 0), Clock::Board).unwrap();
+    let boot = Some(vec![0; 0x900]);
+    let mut gb = GameBoy::new(cart, machine("cgb").unwrap(), boot).unwrap();
+    assert_eq!(read(&mut gb, 0xFF50), 0xFE);
+    write(&mut gb, 0xFF50, 1);
+    assert_eq!(read(&mut gb, 0xFF50), 0xFF);
+}
+
+/// LCDC.md, "LCDC.7": white, a Color's as well.
+#[test]
+fn a_screen_that_is_off_is_white() {
+    for (name, white) in [("dmg", 0), ("cgb", 0x7FFF)] {
+        let mut gb = board(name);
+        write(&mut gb, 0xFF47, 0xFF);
+        gb.run_frames(2);
+        write(&mut gb, 0xFF40, 0);
+        assert!(gb.hw.ppu.px().framebuffer.iter().all(|&v| v == white));
+    }
+}
+
+/// No document: Palettes.md calls an object's colours random. The reference's are all 0.
+#[test]
+fn a_color_finds_palettes_of_0_at_power_on() {
+    let cart = load_cartridge(&image(&LOOP, 0, 0, 0), Clock::Board).unwrap();
+    let gb = GameBoy::new(cart, machine("cgb").unwrap(), Some(vec![0; 0x900])).unwrap();
+    assert_eq!([&gb.hw.ppu.bg_pal, &gb.hw.ppu.obj_pal], [&vec![0u8; 64]; 2]);
+}
+
+/// LCDC.md, "LCDC.0": outside Color mode bit 5 counts for nothing while bit 0 is off.
+#[test]
+fn a_window_lengthens_no_line_while_the_background_is_off() {
+    for (name, ..) in MAPS {
+        let length = |lcdc| {
+            let mut gb = on_line(name, 20);
+            let ppu = &mut gb.hw.ppu;
+            (ppu.lcdc, ppu.wx, ppu.wy, ppu.wy_hit) = (lcdc, 60, 0, true);
+            (0..456 * 2).fold(0, |total, _| {
+                dots(&mut gb, 1);
+                total + (gb.hw.ppu.mode == 3) as i32
+            })
+        };
+        assert!(length(0xB1) > length(0x91), "{name}");
+        assert_eq!(length(0xB0) > length(0x90), name == "cgb", "{name}");
+    }
+}
+
+/// Reducing_Power_Consumption.md, "The bizarre case of the Game Boy STOP instruction", the
+/// chart: no button held.
+#[test]
+fn stop_has_its_second_byte_unless_an_interrupt_is_pending() {
+    for (name, ..) in MAPS {
+        for pending in [false, true] {
+            let mut gb = board(name);
+            gb.cpu.pc = 0xC000;
+            gb.hw.wram[..2].copy_from_slice(&[0x10, 0x00]);
+            (gb.cpu.ime, gb.cpu.ie, gb.cpu.if_) = (false, 4, 4 * pending as u8);
+            gb.step();
+            assert!(gb.cpu.stopped);
+            assert_eq!(gb.cpu.pc, 0xC002 - pending as u16);
+        }
+    }
+}
+
+/// No document: the dispatch's own push writes P1 and lets a held button's line fall.
+#[test]
+fn a_joypad_interrupt_raised_by_its_own_dispatch_is_lost() {
+    let mut gb = quiet("dmg");
+    gb.hw.joypad.pressed = 1;
+    write(&mut gb, 0xFF00, 0x30);
+    (gb.cpu.sp, gb.cpu.pc, gb.cpu.ime) = (0xFF02, 0xC010, true);
+    (gb.cpu.ie, gb.cpu.if_) = (0x10, 0x10);
+    gb.step();
+    assert_eq!((gb.cpu.pc, gb.cpu.if_ & 0x1F), (0x60, 0));
+    assert_eq!(gb.peek(0xFF00) & 0x3F, 0x1E); // it did fall
+}
+
+/// Of this crate's own: the reference pickles the whole CPU.
+#[test]
+fn a_state_keeps_each_of_the_cpus_flags() {
+    let flags = |gb: &GameBoy| {
+        let c = &gb.cpu;
+        let started = [c.ime, c.ei_pending, c.halted, c.halt_bug];
+        (started, [c.halt_dispatch, c.stopped, c.locked])
+    };
+    for n in 0..7 {
+        let mut gb = board("dmg");
+        let c = &mut gb.cpu;
+        (c.ime, c.ei_pending, c.halted, c.halt_bug) = (n == 0, n == 1, n == 2, n == 3);
+        (c.halt_dispatch, c.stopped, c.locked) = (n == 4, n == 5, n == 6);
+        let mut other = board("dmg");
+        other.load_state(&gb.save_state()).unwrap();
+        assert_eq!(flags(&other), flags(&gb), "{n}");
     }
 }
 
@@ -526,6 +711,59 @@ fn a_text_on_the_serial_port_has_the_bytes_that_were_started() {
     }
 }
 
+#[test]
+fn a_rom_that_never_ends_gets_its_frames_and_no_more() {
+    for run in [run_mooneye, run_blargg_serial, run_blargg_ram] {
+        let mut gb = board("dmg");
+        let start = gb.hw.t;
+        let result = run(&mut gb, 2);
+        assert_eq!(result.protocol, "timeout");
+        assert_eq!((result.t_cycles - start) / 100, 2 * 70224 / 100);
+    }
+}
+
+/// As the suite's readme has them, at an ld b,b.
+#[test]
+fn a_mooneye_test_ends_with_its_registers() {
+    for (registers, protocol, passed) in [
+        ([3, 5, 8, 13, 21, 34], "mooneye", true),
+        ([0x42; 6], "mooneye", false),
+        ([3, 5, 8, 13, 22, 34], "timeout", false),
+        ([0x42, 0x42, 0x42, 0x42, 0x42, 0], "timeout", false),
+    ] {
+        let load = [0x06, 0x0E, 0x16, 0x1E, 0x26, 0x2E].into_iter();
+        let mut code: Vec<u8> = load.zip(registers).flat_map(|(op, v)| [op, v]).collect();
+        code.extend([0x40, 0x18, 0xFD]);
+        let result = run_mooneye(&mut power_on(&image(&code, 0, 0, 0), "dmg"), 2);
+        let got = (result.registers, result.protocol, result.passed);
+        assert_eq!(got, (registers, protocol, passed));
+    }
+}
+
+#[test]
+fn a_microtest_leaves_what_it_got_what_it_expected_and_its_result() {
+    for result in [0x00, 0x01, 0xFF] {
+        let bytes = [0x12, 0x34, result, (result != 1) as u8];
+        let store = |(n, value): (u8, u8)| [0x3E, value, 0xE0, 0x80 + n];
+        let mut code: Vec<u8> = (0..).zip(bytes).flat_map(store).collect();
+        code.extend(LOOP);
+        let shown = run_microtest(&mut power_on(&image(&code, 0, 0, 0), "dmg"), 2, false);
+        assert_eq!(shown.passed, result == 1);
+        assert_eq!(shown.text, "got $12 expected $34");
+    }
+}
+
+#[test]
+fn an_early_microtest_leaves_a_flag_in_the_vram() {
+    for flag in [0x55, 0xAA] {
+        let mut gb = board("dmg");
+        gb.hw.ppu.vram[..2].copy_from_slice(&[flag, !flag]);
+        let shown = run_microtest(&mut gb, 1, true);
+        assert_eq!(shown.passed, flag == 0x55);
+        assert_eq!(shown.text, format!("flag ${flag:02X}, expected $55"));
+    }
+}
+
 // -- the PNG reader ------------------------------------------------------------------
 
 fn channels(ctype: u8) -> usize {
@@ -627,6 +865,18 @@ fn the_png_reader() {
             .collect();
         assert!(read_rgb555(&path) == Ok((words, width, height)));
     }
+}
+
+/// By an error or by a panic: the reader is for pictures this project made.
+#[test]
+fn the_png_reader_takes_no_file_that_ends_in_a_chunks_head() {
+    let mut data = png(&[vec![0x40]], 2, 1, 0, &[]);
+    let path = file("whole.png", &data);
+    assert!(read_shades(&path).is_ok());
+    data.extend(*b"\0\0\0\x01IDAT");
+    let path = file("cut.png", &data);
+    let result = std::panic::catch_unwind(|| read_shades(&path));
+    assert!(!matches!(result, Ok(Ok(_))));
 }
 
 #[test]
@@ -801,6 +1051,100 @@ fn window_166(name: &str, double: bool) -> Vec<u8> {
                 }
                 log.push(gb.hw.ppu.ly as u8);
                 log.extend((gb.hw.ppu.dot as u16).to_le_bytes());
+            }
+        }
+    }
+    log
+}
+
+/// Which interrupt a dispatch for the joypad's takes when the PPU raises one in the middle.
+fn vectors(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    for (select, line, dot, first) in [
+        (0x00, 143, 420, 0),
+        (0x10, 143, 420, 0),
+        (0x08, 19, 448, 54 << double as usize),
+        (0x20, 19, 420, 0),
+        (0x40, 19, 420, 0),
+    ] {
+        for phase in 0..4 {
+            for wait in first..first + (16 << double as usize) {
+                write(&mut gb, 0xFF41, 0);
+                write(&mut gb, 0xFF45, 20);
+                place(&mut gb, line, dot + phase, 0);
+                write(&mut gb, 0xFF41, select);
+                cycles(&mut gb, wait);
+                (gb.cpu.if_, gb.cpu.ie, gb.cpu.ime) = (0x10, 0x1F, true);
+                (gb.cpu.pc, gb.cpu.sp) = (0x200, 0xDFF0);
+                for _ in 0..2 {
+                    gb.step();
+                    log.extend([gb.cpu.pc as u8, gb.cpu.if_ & 31]);
+                }
+            }
+        }
+    }
+    log
+}
+
+/// Whether a line's mode 3 has the window when WY moves away, or LCDC.5 is set and then WY moves
+/// away, around its start.
+fn window_wy(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    for n in 0..4 * 4 * (12 << double as usize) * 4 {
+        let (gap, n) = (n % 4, n / 4);
+        let (wait, n) = (n % (12 << double as usize), n / (12 << double as usize));
+        let (phase, late, line) = (n as i32 % 4, n / 4 % 2 != 0, 20 * (n as i32 / 8));
+        let (before, mode) = if line == 0 { (153, 1) } else { (line - 1, 0) };
+        place(&mut gb, before, 424 + phase, mode);
+        gb.hw.ppu.wy_hit = false;
+        write(&mut gb, 0xFF40, if late { 0x91 } else { 0xB1 });
+        write(&mut gb, 0xFF4B, 60);
+        write(&mut gb, 0xFF4A, line as u8);
+        cycles(&mut gb, wait);
+        write(&mut gb, 0xFF40, 0xB1);
+        cycles(&mut gb, gap);
+        write(&mut gb, 0xFF4A, 200);
+        while gb.hw.ppu.mode == 3 || gb.hw.ppu.ly != line {
+            dots(&mut gb, 1);
+        }
+        while gb.hw.ppu.mode != 3 {
+            dots(&mut gb, 1);
+        }
+        while gb.hw.ppu.mode == 3 {
+            dots(&mut gb, 1);
+        }
+        log.push(gb.hw.ppu.ly as u8);
+        log.extend((gb.hw.ppu.dot as u16).to_le_bytes());
+    }
+    log
+}
+
+/// A line's mode 3 when WX is moved on to a later tile of the window and LCDC.5 is off for a
+/// moment: whether the window goes on shows in how long the object at the right waits.
+fn window_pulse(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    for phase in 0..4 {
+        for tile in 1..4 {
+            for off in 0..24 << double as usize {
+                for gap in 0..2 {
+                    gb.hw.ppu.oam[..2].copy_from_slice(&[36, 130]);
+                    for (low, value) in [(0x40, 0xB3), (0x43, 3), (0x4A, 0), (0x4B, 23)] {
+                        write(&mut gb, 0xFF00 | low, value);
+                    }
+                    place(&mut gb, 19, 440 + phase, 0);
+                    gb.hw.ppu.wy_hit = true;
+                    cycles(&mut gb, 34 << double as usize);
+                    write(&mut gb, 0xFF4B, 23 + 8 * tile);
+                    cycles(&mut gb, off);
+                    write(&mut gb, 0xFF40, 0x93);
+                    cycles(&mut gb, gap);
+                    write(&mut gb, 0xFF40, 0xB3);
+                    while gb.hw.ppu.mode == 3 {
+                        dots(&mut gb, 1);
+                    }
+                    log.push(gb.hw.ppu.ly as u8);
+                    log.extend((gb.hw.ppu.dot as u16).to_le_bytes());
+                }
             }
         }
     }
@@ -994,7 +1338,7 @@ fn from_e000(_: &str, double: bool) -> Vec<u8> {
 #[test]
 fn nothing_at_these_edges_has_moved() {
     type Kind = fn(&str, bool) -> Vec<u8>;
-    let kinds: [(Kind, &[&str]); 12] = [
+    let kinds: [(Kind, &[&str]); 15] = [
         (
             around_a_line,
             &["d0b871b666cc", "64a90159dc25", "8553dfbe5e07"],
@@ -1016,12 +1360,18 @@ fn nothing_at_these_edges_has_moved() {
             window_166,
             &["76b622e14e82", "b1ca5ef6bc13", "a7b300099274"],
         ),
+        (window_wy, &["d4e25ebf89af", "6a6423a9092c", "1472721115ff"]),
+        (
+            window_pulse,
+            &["da21c2868362", "a85be73bd889", "99f8496ee741"],
+        ),
         (
             around_hblank,
             &["b19971eac131", "9c08af17efa4", "ce1353f75bf7"],
         ),
         (line_153, &["c20256356d4b", "3c7d024a27d9", "cd19ca398112"]),
         (halts, &["ed87b93701a0", "8c4d7d067f4d", "a22b9f8864be"]),
+        (vectors, &["e802cfefc48f", "db51e11c2568", "5ad0664b6b32"]),
         (dma_conflicts, &["-", "3f661fd94814", "3f661fd94814"]),
         (
             drawn_under_dma,

@@ -524,3 +524,15 @@ fn the_flash_is_off_at_power_on() {
     command(&mut cart, &[0x90]);
     assert_ne!(shown(&mut cart), [0xFF, 0xFF]);
 }
+
+/// No document for the other bits.
+#[test]
+fn only_bit_3_shows_the_flash_in_both_windows() {
+    let mut cart = flash(true);
+    for value in 0..=255 {
+        cart.write(0x2800, value, 0);
+        cart.write(0x3800, !value, 0);
+        let shown = (m6(&mut cart).flash_a, m6(&mut cart).flash_b);
+        assert_eq!(shown, (value & 8 != 0, value & 8 == 0));
+    }
+}
