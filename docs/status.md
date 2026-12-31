@@ -1,9 +1,23 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## The reference's mends of 2026-12-30, and its tests
+
+**The reference is gameboy-python `8d68b5d`.** What its 24 commits since `125c71e` change comes
+here as four commits of tests and nine of code: a stopped HBlank DMA runs at most the block already due
+(`HDMA_STOP_RUNS_DUE`, HYPOTHESIS); the first frame after the LCD goes on is blank (DOC, the
+picture only); the registers a DMG 0, a Pocket and a DMG game on a Color find after the boot ROM
+(DOC); a title stops at the CGB flag; an image without room for a header, and any wrong option or
+file, is refused with one line and exit code 2; an SGB state of another length is refused whole.
+The save state is `GBRUST10` (two fields more). Rust 1.88 is the oldest that builds this.
+`tests/pins.rs` holds this board to the reference's own hashes.
+Run so far, 2026-12-30: 457 tests pass; `scripts/lockstep.py` on 28 made programs over seven
+machines (LCD off and on, HBlank DMA stopped at any moment, OAM DMA, timers), 400 slices each:
+28 of 28 identical. The whole ladder on `8d68b5d`: see the entry that follows its run.
+
 ## MBC30: a ROM bank register of eight bits (2026-12-28)
 
-**The reference is gameboy-python `125c71e`** (one commit on `bd82138`): the MBC3's ROM bank
+**The reference was gameboy-python `125c71e`** (one commit on `bd82138`): the MBC3's ROM bank
 register is eight bits on an MBC30, which the header does not name; it is taken where the ROM is
 over 2 MiB or the RAM over 32 KiB (DOC gb-ctr, "MBC30": 256 ROM banks; homebrew only), else seven
 bits as before (`src/cartridge/mod.rs`, `Cartridge::write`; the mask follows from the ROM and RAM
