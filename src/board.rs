@@ -1518,6 +1518,8 @@ impl Hw {
     fn io_write(&mut self, address: u16, value: u8, cpu: &mut Sm83) {
         let low = address & 0xFF;
         if (0x10..=0x3F).contains(&low) {
+            // the DIV-APU's clock: DIV's bit 4, 5 in double speed (Pan Docs Audio_details.md);
+            // HYPOTHESIS: an APU switched on with it high skips a step in double speed too
             let apu_bit = if self.double_speed { 0x2000 } else { 0x1000 };
             self.apu.frame_clock_high = self.timer.counter & apu_bit != 0;
             self.apu.write(address, value);
