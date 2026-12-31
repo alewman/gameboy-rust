@@ -199,6 +199,17 @@ pub enum Kind {
     U64,
 }
 
+/// The length of a whole state: its version and every field of `STATE_LAYOUT`.
+pub fn state_bytes() -> usize {
+    let fields = STATE_LAYOUT.iter().map(|&(_, kind, length)| match kind {
+        Kind::U8 => 1,
+        Kind::U64 => 8,
+        Kind::Bytes => length,
+        Kind::Words => 2 * length,
+    });
+    1 + fields.sum::<usize>()
+}
+
 /// save_state's layout, in order: (name, kind, length). Plain data for a transcriber.
 pub const STATE_LAYOUT: [(&str, Kind, usize); 31] = [
     ("p1", Kind::U8, 1),
@@ -1061,11 +1072,15 @@ impl SuperGameBoy {
     }
 
     pub fn load_state(&mut self, data: &[u8], icd: &mut Icd) -> Result<(), String> {
-        if data[0] != STATE_VERSION {
+        if data.first() != Some(&STATE_VERSION) {
+            let got = data.first();
             return Err(format!(
-                "SGB state version {}, expected {}",
-                data[0], STATE_VERSION
+                "SGB state version {got:?}, expected {STATE_VERSION}"
             ));
+        }
+        if data.len() != state_bytes() {
+            let (got, whole) = (data.len(), state_bytes());
+            return Err(format!("an SGB state is {whole} bytes, not {got}"));
         }
         let mut at = 1;
         for (name, _kind, length) in STATE_LAYOUT {

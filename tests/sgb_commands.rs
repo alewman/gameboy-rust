@@ -374,7 +374,6 @@ fn a_state_keeps_every_field() {
 }
 
 #[test]
-#[ignore = "waits for the carry of fault 6: a short SGB state panics, a long one is taken"]
 fn a_state_is_taken_whole_or_not_at_all() {
     let mut gb = machine();
     let good = gb.sgb_save_state();

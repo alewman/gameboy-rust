@@ -14,6 +14,7 @@ pub mod apu;
 pub mod board;
 pub mod boot;
 pub mod cartridge;
+pub mod cli;
 pub mod dma;
 pub mod joypad;
 pub mod link;

@@ -12,6 +12,8 @@ use gameboy_rust::pngread::read_rgb888;
 use gameboy_rust::sgb::GREY_RAMP;
 use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
 
+const GAMEBOY: &str = env!("CARGO_BIN_EXE_gameboy");
+
 /// A folder of this test's own, with good and bad files in it.
 fn files(name: &str) -> PathBuf {
     let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join(name);
@@ -36,15 +38,16 @@ fn files(name: &str) -> PathBuf {
 fn run(program: &str, folder: &PathBuf, arguments: &str) -> Output {
     let mut command = Command::new(program);
     let command = command.args(arguments.split(' ')).current_dir(folder);
-    command.env_remove("GAMEBOY_BOOT_ROM").output().unwrap()
+    command.env_remove("GAMEBOY_BOOT_ROM");
+    command.env_remove("MAME_ROMPATH").output().unwrap()
 }
 
-/// `gameboy` with these arguments fails with 2 and says so in its last line.
-fn hold(name: &str, cases: &[(&str, &str)]) {
+/// `program` with these arguments fails with 2 and says so in its last line.
+fn hold(program: &str, name: &str, cases: &[(&str, &str)]) {
     let folder = files(name);
     let mut wrong = Vec::new();
     for (arguments, says) in cases {
-        let out = run(env!("CARGO_BIN_EXE_gameboy"), &folder, arguments);
+        let out = run(program, &folder, arguments);
         let text = String::from_utf8(out.stderr).unwrap();
         let last = text.lines().last().unwrap_or_default();
         if out.status.code() != Some(2) || !last.starts_with("error: ") || !last.contains(says) {
@@ -57,6 +60,7 @@ fn hold(name: &str, cases: &[(&str, &str)]) {
 #[test]
 fn the_command_line_refuses_what_holds_no_image() {
     hold(
+        GAMEBOY,
         "no-image",
         &[
             ("missing.gb", "missing.gb"),
@@ -67,11 +71,10 @@ fn the_command_line_refuses_what_holds_no_image() {
     );
 }
 
-/// The words are the next carry's to choose; what must be in them is the file or the value.
 #[test]
-#[ignore = "waits for the carry of fault 6: these panic"]
 fn the_command_line_says_what_is_wrong() {
     hold(
+        GAMEBOY,
         "wrong",
         &[
             ("type77.gb", "$77"),
@@ -83,6 +86,57 @@ fn the_command_line_says_what_is_wrong() {
             ("good.gb --frames -3", "-3"),
             ("good.gb --frames", "--frames"),
             ("good.gb --machine nes", "nes"),
+            ("good.gb --max-frames x", "--max-frames"),
+            ("good.gb --protocol x", "blargg-ram"),
+        ],
+    );
+}
+
+#[test]
+fn gameboy_sgb_says_what_is_wrong() {
+    hold(
+        env!("CARGO_BIN_EXE_gameboy-sgb"),
+        "wrong-sgb",
+        &[
+            ("--frames 1", "no ROM"),
+            ("missing.gb", "missing.gb"),
+            ("bad.zip", "bad.zip"),
+            ("type77.gb", "$77"),
+            ("good.gb --boot missing.bin", "missing.bin"),
+            ("good.gb --boot short.bin", "256 bytes"),
+            ("good.gb --boot mame", "$MAME_ROMPATH"),
+            ("good.gb --frames -3", "-3"),
+            ("good.gb --every 0", "--every"),
+            ("good.gb --png", "--png"),
+            ("good.gb --machine nes", "nes"),
+            ("good.gb --machine cgb", "Super Game Boy"),
+            ("good.gb --frames 1 --png no/out.png", "out.png"),
+            ("good.gb --frames 1 --every 1 --out-dir good.gb", "good.gb"),
+        ],
+    );
+}
+
+#[test]
+fn gameboy_trace_says_what_is_wrong() {
+    hold(
+        env!("CARGO_BIN_EXE_gameboy-trace"),
+        "wrong-trace",
+        &[
+            ("--slices 1 --out t", "no ROM"),
+            ("good.gb --slices 1", "--out"),
+            ("missing.gb --out t", "missing.gb"),
+            ("type77.gb --out t", "$77"),
+            ("good.gb --boot missing.bin --out t", "missing.bin"),
+            ("good.gb --boot short.bin --out t", "256 bytes"),
+            ("good.gb --slices x --out t", "--slices"),
+            ("good.gb --detail x --out t", "--detail"),
+            ("good.gb --save-at x --out t", "--save-at"),
+            ("good.gb --out", "--out"),
+            ("good.gb --machine nes --out t", "nes"),
+            ("good.gb --machine cgb --sgb --out t", "Super Game Boy"),
+            ("good.gb --input missing.txt --out t", "missing.txt"),
+            ("good.gb --input bad.zip --out t", "bad.zip"),
+            ("good.gb --out no/t", "no/t"),
         ],
     );
 }
@@ -91,7 +145,7 @@ fn the_command_line_says_what_is_wrong() {
 #[ignore = "waits for the carry of patch 14: an image too short for a header runs as zeros"]
 fn an_image_must_hold_its_header() {
     let cases = [("nothing.gb", "0 bytes"), ("short.gb", "10 bytes")];
-    hold("short", &cases);
+    hold(GAMEBOY, "short", &cases);
     let rom = image(&LOOP, 0, 0, 0);
     for length in [0, 10, 0x14F] {
         assert!(load_cartridge(&rom[..length], Clock::Board).is_err());
@@ -116,7 +170,7 @@ fn a_boot_rom_of_another_size_is_refused() {
 #[test]
 fn the_commands_do_what_they_are_asked_for() {
     let folder = files("good");
-    let out = run(env!("CARGO_BIN_EXE_gameboy"), &folder, "good.gb --frames 2");
+    let out = run(GAMEBOY, &folder, "good.gb --frames 2");
     assert_eq!(out.status.code(), Some(0));
     assert!(String::from_utf8(out.stderr)
         .unwrap()

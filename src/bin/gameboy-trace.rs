@@ -14,10 +14,11 @@ use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use gameboy_rust::boot::{find_boot_rom, read_image};
+use gameboy_rust::boot::find_boot_rom;
+use gameboy_rust::cli::{boot_image, fail, machine_row, number, rom_image, value};
 use gameboy_rust::joypad::{BUTTONS, DIRECTIONS};
 use gameboy_rust::sgb::GREY_RAMP;
-use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
+use gameboy_rust::{load_cartridge, Clock, GameBoy};
 
 const SLICE_T: u64 = 70224;
 
@@ -26,7 +27,8 @@ fn read_inputs(path: Option<&Path>) -> HashMap<u64, Vec<String>> {
     let Some(path) = path else {
         return out;
     };
-    let text = std::fs::read_to_string(path).expect("input file");
+    let text = std::fs::read_to_string(path)
+        .unwrap_or_else(|error| fail(format!("no input in {}: {error}", path.display())));
     for line in text.lines() {
         let line = line.split('#').next().unwrap_or("");
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -36,7 +38,10 @@ fn read_inputs(path: Option<&Path>) -> HashMap<u64, Vec<String>> {
                 .filter(|w| **w != "-")
                 .map(|w| w.to_string())
                 .collect();
-            out.insert(first.parse().expect("slice"), names);
+            let slice = first.parse().unwrap_or_else(|error| {
+                fail(format!("{}: slice {first}: {error}", path.display()))
+            });
+            out.insert(slice, names);
         }
     }
     out
@@ -57,44 +62,44 @@ fn main() {
     let mut sgb = false;
     let mut i = 0;
     while i < args.len() {
-        let a = args[i].clone();
-        let mut value = || {
-            i += 1;
-            args.get(i).cloned().expect("missing value")
-        };
-        match a.as_str() {
-            "--slices" => slices = value().parse().expect("slices"),
-            "--machine" => machine_key = value(),
-            "--boot" => boot = value(),
-            "--input" => input = Some(PathBuf::from(value())),
-            "--detail" => detail = value().parse().expect("detail"),
+        match args[i].as_str() {
+            "--slices" => slices = number(&args, &mut i),
+            "--machine" => machine_key = value(&args, &mut i),
+            "--boot" => boot = value(&args, &mut i),
+            "--input" => input = Some(PathBuf::from(value(&args, &mut i))),
+            "--detail" => detail = number(&args, &mut i),
             "--mask-apu" => apu_values = false,
-            "--out" => out_path = Some(PathBuf::from(value())),
+            "--out" => out_path = Some(PathBuf::from(value(&args, &mut i))),
             "--audio" => audio = true,
             "--sgb" => sgb = true,
-            "--save-at" => save_at = value().parse().expect("save-at"),
-            _ => rom = Some(PathBuf::from(a)),
+            "--save-at" => save_at = number(&args, &mut i),
+            a => rom = Some(PathBuf::from(a)),
         }
         i += 1;
     }
-    let m = machine(&machine_key).expect("unknown machine");
+    let m = machine_row(&machine_key);
     let image = match boot.as_str() {
         "skip" => None,
-        "real" => Some(find_boot_rom(m.boot_rom, None).0.expect("no boot ROM")),
-        path => Some(read_image(Path::new(path)).expect("boot image")),
+        "real" => {
+            let (image, label) = find_boot_rom(m.boot_rom, None);
+            Some(image.unwrap_or_else(|| fail(format!("no {} boot ROM: {label}", m.boot_rom))))
+        }
+        path => Some(boot_image(Path::new(path))),
     };
-    let data = read_image(&rom.expect("ROM")).expect("ROM");
-    let cart = load_cartridge(&data, Clock::Board).expect("cartridge");
-    let mut gb = GameBoy::new(cart, m, image.clone()).expect("board");
+    let data = rom_image(&rom.unwrap_or_else(|| fail("no ROM given")));
+    let cart = load_cartridge(&data, Clock::Board).unwrap_or_else(|error| fail(error));
+    let mut gb = GameBoy::new(cart, m, image.clone()).unwrap_or_else(|error| fail(error));
     gb.hw.bus_log = Some(Vec::new());
     gb.hw.apu.capture = audio;
     if sgb {
-        gb.attach_sgb(GREY_RAMP).expect("Super Game Boy");
+        gb.attach_sgb(GREY_RAMP).unwrap_or_else(|error| fail(error));
     }
     let inputs = read_inputs(input.as_deref());
     let names: Vec<&str> = BUTTONS.iter().chain(DIRECTIONS.iter()).copied().collect();
     let mut pressed: Vec<String> = Vec::new();
-    let file = std::fs::File::create(out_path.expect("--out")).expect("out");
+    let out_path = out_path.unwrap_or_else(|| fail("no --out FILE given"));
+    let file = std::fs::File::create(&out_path)
+        .unwrap_or_else(|error| fail(format!("cannot write {}: {error}", out_path.display())));
     let mut out = std::io::BufWriter::new(file);
     for index in 0..slices {
         if let Some(wanted) = inputs.get(&index) {

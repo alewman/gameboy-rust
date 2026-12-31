@@ -13,11 +13,12 @@
 //! board time, as in the gate (the reference's script uses wall time).
 
 use std::io::Write;
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
-use gameboy_rust::boot::read_image;
+use gameboy_rust::cli::{boot_image, fail, machine_row, number, rom_image, value};
 use gameboy_rust::sgb::{rgb_bytes, GREY_RAMP, SNES_H, SNES_W};
-use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
+use gameboy_rust::{load_cartridge, Clock, GameBoy};
 
 /// 8-bit RGB, 3 bytes per pixel, rows top to bottom, as a PNG (the reference's
 /// `image.rgb24_png_bytes`).
@@ -62,19 +63,19 @@ fn find_boot(choice: &str, machine_key: &str) -> Option<Vec<u8>> {
             for folder in rompath.split(';').filter(|f| !f.is_empty()) {
                 let path = Path::new(folder).join(set);
                 if path.exists() {
-                    return Some(read_image(&path).expect("boot image"));
+                    return Some(boot_image(&path));
                 }
             }
-            eprintln!("no {set} in $MAME_ROMPATH");
-            std::process::exit(2);
+            fail(format!("no {set} in $MAME_ROMPATH"));
         }
-        path => Some(read_image(Path::new(path)).expect("boot image")),
+        path => Some(boot_image(Path::new(path))),
     }
 }
 
 fn save(gb: &mut GameBoy, path: &Path) {
     let png = rgb24_png_bytes(&rgb_bytes(&gb.sgb_render()), SNES_W, SNES_H);
-    std::fs::write(path, png).expect("write PNG");
+    std::fs::write(path, png)
+        .unwrap_or_else(|error| fail(format!("cannot write {}: {error}", path.display())));
 }
 
 fn main() {
@@ -84,36 +85,34 @@ fn main() {
     let mut boot = "skip".to_string();
     let mut frames = 900u64;
     let mut png: Option<PathBuf> = None;
-    let mut every: Option<u64> = None;
+    let mut every: Option<NonZeroU64> = None;
     let mut out_dir = PathBuf::from(".");
     let mut i = 0;
     while i < args.len() {
-        let a = args[i].clone();
-        let mut value = || {
-            i += 1;
-            args.get(i).cloned().expect("missing value")
-        };
-        match a.as_str() {
-            "--machine" => machine_key = value(),
-            "--boot" => boot = value(),
-            "--frames" => frames = value().parse().expect("frames"),
-            "--png" => png = Some(PathBuf::from(value())),
-            "--every" => every = Some(value().parse().expect("every")),
-            "--out-dir" => out_dir = PathBuf::from(value()),
-            _ => rom = Some(PathBuf::from(a)),
+        match args[i].as_str() {
+            "--machine" => machine_key = value(&args, &mut i),
+            "--boot" => boot = value(&args, &mut i),
+            "--frames" => frames = number(&args, &mut i),
+            "--png" => png = Some(PathBuf::from(value(&args, &mut i))),
+            "--every" => every = Some(number::<NonZeroU64>(&args, &mut i)),
+            "--out-dir" => out_dir = PathBuf::from(value(&args, &mut i)),
+            a => rom = Some(PathBuf::from(a)),
         }
         i += 1;
     }
-    let m = machine(&machine_key).expect("unknown machine");
-    let data = read_image(&rom.expect("ROM")).expect("ROM");
-    let cart = load_cartridge(&data, Clock::Board).expect("cartridge");
-    let mut gb = GameBoy::new(cart, m, find_boot(&boot, &machine_key)).expect("board");
-    gb.attach_sgb(GREY_RAMP).expect("Super Game Boy");
+    let m = machine_row(&machine_key);
+    let data = rom_image(&rom.unwrap_or_else(|| fail("no ROM given")));
+    let cart = load_cartridge(&data, Clock::Board).unwrap_or_else(|error| fail(error));
+    let mut gb =
+        GameBoy::new(cart, m, find_boot(&boot, &machine_key)).unwrap_or_else(|error| fail(error));
+    gb.attach_sgb(GREY_RAMP).unwrap_or_else(|error| fail(error));
     for frame in 1..=frames {
         gb.run_frames(1);
         if let Some(k) = every {
             if frame % k == 0 {
-                std::fs::create_dir_all(&out_dir).expect("out dir");
+                std::fs::create_dir_all(&out_dir).unwrap_or_else(|error| {
+                    fail(format!("cannot make {}: {error}", out_dir.display()))
+                });
                 save(&mut gb, &out_dir.join(format!("sgb_{frame:05}.png")));
             }
         }

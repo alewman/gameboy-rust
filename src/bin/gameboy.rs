@@ -9,9 +9,10 @@
 
 use std::path::{Path, PathBuf};
 
-use gameboy_rust::boot::{find_boot_rom, read_image, read_rom};
+use gameboy_rust::boot::{find_boot_rom, read_rom};
+use gameboy_rust::cli::{boot_image, fail, machine_row, number, value};
 use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial, run_microtest, run_mooneye};
-use gameboy_rust::{load_cartridge, machine, Clock, GameBoy};
+use gameboy_rust::{load_cartridge, Clock, GameBoy};
 
 const USAGE: &str = "\
 usage: gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N]
@@ -19,6 +20,8 @@ usage: gameboy ROM [--machine KEY] [--boot skip|real|PATH] [--frames N]
 
 Runs a Game Boy ROM without a window. Prints the serial text (or the protocol's text), and a
 summary line on stderr; with --protocol, exits 0 on a pass and 1 on a failure.";
+
+const PROTOCOLS: [&str; 4] = ["mooneye", "blargg-serial", "blargg-ram", "microtest"];
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -30,22 +33,26 @@ fn main() {
     let mut protocol: Option<String> = None;
     let mut i = 0;
     while i < args.len() {
-        let a = &args[i];
-        let mut value = || {
-            i += 1;
-            args.get(i).cloned().expect("missing value")
-        };
-        match a.as_str() {
+        match args[i].as_str() {
             "--help" | "-h" => {
                 println!("{USAGE}");
                 return;
             }
-            "--machine" => machine_key = value(),
-            "--boot" => boot = value(),
-            "--frames" => frames = value().parse().expect("frames"),
-            "--max-frames" => max_frames = Some(value().parse().expect("max frames")),
-            "--protocol" => protocol = Some(value()),
-            _ => rom = Some(PathBuf::from(a)),
+            "--machine" => machine_key = value(&args, &mut i),
+            "--boot" => boot = value(&args, &mut i),
+            "--frames" => frames = number(&args, &mut i),
+            "--max-frames" => max_frames = Some(number(&args, &mut i)),
+            "--protocol" => {
+                let name = value(&args, &mut i);
+                if !PROTOCOLS.contains(&name.as_str()) {
+                    fail(format!(
+                        "no protocol {name}: one of {}",
+                        PROTOCOLS.join(", ")
+                    ));
+                }
+                protocol = Some(name);
+            }
+            a => rom = Some(PathBuf::from(a)),
         }
         i += 1;
     }
@@ -53,12 +60,12 @@ fn main() {
         eprintln!("{USAGE}");
         std::process::exit(2);
     };
-    let m = machine(&machine_key).expect("unknown machine");
+    let m = machine_row(&machine_key);
     let (image, label) = match boot.as_str() {
         "skip" => (None, "skip-boot state".to_string()),
         "real" => find_boot_rom(m.boot_rom, None),
         path => (
-            Some(read_image(Path::new(path)).expect("boot image")),
+            Some(boot_image(Path::new(path))),
             format!("boot ROM {path}"),
         ),
     };
@@ -66,21 +73,20 @@ fn main() {
         eprintln!("{USAGE}\n\nerror: no image in {}: {error}", rom.display());
         std::process::exit(2);
     });
-    let cart = load_cartridge(&data, Clock::Wall).expect("cartridge");
+    let cart = load_cartridge(&data, Clock::Wall).unwrap_or_else(|error| fail(error));
     eprintln!(
         "[{:?}, {}; {}]",
         cart.header.title,
         cart.header.board.name(),
         label
     );
-    let mut gb = GameBoy::new(cart, m, image).expect("board");
+    let mut gb = GameBoy::new(cart, m, image).unwrap_or_else(|error| fail(error));
     if let Some(p) = protocol {
         let result = match p.as_str() {
             "mooneye" => run_mooneye(&mut gb, max_frames.unwrap_or(600)),
             "blargg-serial" => run_blargg_serial(&mut gb, max_frames.unwrap_or(6000)),
             "blargg-ram" => run_blargg_ram(&mut gb, max_frames.unwrap_or(6000)),
-            "microtest" => run_microtest(&mut gb, max_frames.unwrap_or(4), false),
-            _ => panic!("unknown protocol {p}"),
+            _ => run_microtest(&mut gb, max_frames.unwrap_or(4), false),
         };
         if !result.text.is_empty() {
             println!("{}", result.text.trim_end_matches('\n'));
