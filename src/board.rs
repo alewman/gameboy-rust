@@ -1518,7 +1518,8 @@ impl Hw {
     fn io_write(&mut self, address: u16, value: u8, cpu: &mut Sm83) {
         let low = address & 0xFF;
         if (0x10..=0x3F).contains(&low) {
-            self.apu.frame_clock_high = self.timer.counter & 0x1000 != 0;
+            let apu_bit = if self.double_speed { 0x2000 } else { 0x1000 };
+            self.apu.frame_clock_high = self.timer.counter & apu_bit != 0;
             self.apu.write(address, value);
             return;
         }

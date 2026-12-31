@@ -256,6 +256,44 @@ fn a_vblank_stat_interrupt_is_not_taken_back_later_in_the_line() {
     }
 }
 
+/// Clocks of the DIV-APU until a sound of length 2 ends, the APU switched on in this eighth of a
+/// clock's period.
+fn clocks_until_off(eighth: usize, double: bool) -> u32 {
+    let mut gb = begin("cgb", double);
+    let period = 0x800 << double as usize; // in M-cycles
+    write(&mut gb, 0xFF26, 0);
+    write(&mut gb, 0xFF04, 0);
+    cycles(&mut gb, period * eighth / 8 + 20);
+    for (low, value) in [(0x26, 0x80), (0x17, 0xF0), (0x16, 0x3E), (0x19, 0xC0)] {
+        write(&mut gb, 0xFF00 | low, value);
+    }
+    let (mut since, mut clocks) = (period * eighth / 8 + 24, 0);
+    while read(&mut gb, 0xFF26) & 2 != 0 {
+        since += 1;
+        clocks += (since % period == 0) as u32;
+        assert!(clocks < 9);
+    }
+    clocks
+}
+
+fn on_with_the_clock_high(double: bool) {
+    let clocks: Vec<u32> = (0..8).map(|n| clocks_until_off(n, double)).collect();
+    assert_eq!(clocks, [2, 2, 2, 2, 1, 1, 1, 1]);
+}
+
+/// The reference's docs/validation.md (SameSuite div_write_trigger_10).
+#[test]
+fn the_apu_switched_on_with_its_clock_high_starts_at_step_1() {
+    on_with_the_clock_high(false);
+}
+
+/// Audio_details.md, "DIV-APU": the clock is DIV's bit 4, 5 in double speed; Audio.md: the APU
+/// works the same.
+#[test]
+fn and_so_it_does_in_double_speed() {
+    on_with_the_clock_high(true);
+}
+
 /// Audio_details.md, "DIV-APU": bit 4 (5 in double speed) going from 1 to 0.
 #[test]
 fn a_div_write_clocks_the_apu_when_the_bit_was_high() {
