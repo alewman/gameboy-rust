@@ -7,8 +7,8 @@ lockstep gate catches each (a fault is caught when any case's trace differs from
 
 The ``chip:`` faults (the cartridge and board rules of the HuC carry and of gameboy-python
 561297f) are judged by the unit tests instead (``tests/board.rs``, ``tests/huc.rs`` and the new
-chips' ``tests/mbc7.rs``, ``tests/mbc6.rs``, ``tests/tama5.rs``, ``tests/camera.rs``), which must
-pass without a fault first: caught when a test fails or hangs.
+chips' ``tests/mbc7.rs``, ``tests/mbc6.rs``, ``tests/tama5.rs``, ``tests/camera.rs``, and
+``tests/edges.rs`` for the board), which must pass without a fault first: caught when a test fails or hangs.
 
 The mutations are applied to a copy of the tree (a git worktree at external/faults-tree, built
 into external/faults-target), never to this checkout. The reference's traces come from
@@ -676,11 +676,11 @@ def near_cargo_toml() -> None:
 
 
 def chip_tests() -> tuple[str | None, list[str]]:
-    """Build and run the tree's tests/huc.rs and tests/camera.rs: (why it did not build, the
+    """Build and run the tree's unit tests named below: (why it did not build, the
     tests that failed)."""
     command = ["cargo", "test", "--release", "-q",
                "--test", "board", "--test", "huc", "--test", "mbc7", "--test", "mbc6",
-               "--test", "tama5", "--test", "camera",
+               "--test", "tama5", "--test", "camera", "--test", "edges",
                "--manifest-path", str(TREE / "Cargo.toml"), "--target-dir", str(TARGET)]
     build = run([*command, "--no-run"])
     if build.returncode:
