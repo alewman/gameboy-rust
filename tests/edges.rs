@@ -3,10 +3,10 @@
 //! (gameboy-python `tests/test_edges.py`).
 //!
 //! Against Pan Docs: MBC1.md, MBC3.md, MBC5.md, MBC6.md, MBC7.md, MMM01.md, Memory_Map.md,
-//! STAT.md, LCDC.md, VDMA.md, Audio.md, Audio_details.md, OAM_Corruption_Bug.md. What needs the
-//! helpers of a cartridge's or the Super Game Boy's file is at the end of that file. The last part
-//! is PINS, not truths: `pins.rs`'s first lines hold for them too, and the hashes are the
-//! reference's.
+//! STAT.md, LCDC.md, VDMA.md, Audio.md, Audio_details.md, OAM_Corruption_Bug.md, CGB_Registers.md,
+//! Serial_Data_Transfer_(Link_Cable).md. What needs the helpers of a cartridge's or the Super Game
+//! Boy's file is at the end of that file. The last part is PINS, not truths: `pins.rs`'s first
+//! lines hold for them too, and the hashes are the reference's.
 
 mod common;
 
@@ -14,9 +14,10 @@ use std::io::Write;
 
 use common::*;
 use gameboy_rust::cartridge::Mapper;
+use gameboy_rust::machines::MACHINES;
 use gameboy_rust::pngread::{read_rgb555, read_rgb888, read_shades};
-use gameboy_rust::testrom::run_blargg_ram;
-use gameboy_rust::{load_cartridge, Cartridge, Clock, GameBoy};
+use gameboy_rust::testrom::{run_blargg_ram, run_blargg_serial};
+use gameboy_rust::{load_cartridge, machine, Cartridge, Clock, GameBoy};
 use sha2::{Digest, Sha256};
 
 const LOGO: [u8; 16] = [
@@ -326,6 +327,48 @@ fn a_serial_interrupt_waits_through_a_write_to_sc() {
     assert_eq!(gb.cpu.if_ & 0x08, 0x08);
 }
 
+/// STAT.md, "Spurious STAT interrupts": also when it writes $00, here in VBlank.
+#[test]
+fn a_stat_write_asks_for_an_interrupt_on_a_monochrome_machine() {
+    for (key, _) in MACHINES {
+        let mut gb = board(key);
+        write(&mut gb, 0xFF41, 0);
+        place(&mut gb, 150, 100, 1);
+        cycles(&mut gb, 2);
+        gb.cpu.if_ = 0;
+        write(&mut gb, 0xFF41, 0);
+        cycles(&mut gb, 2);
+        assert_eq!(gb.cpu.if_ & 2 == 0, key.starts_with("cgb"), "{key}");
+    }
+}
+
+/// CGB_Registers.md, "FF4C": bit 2, and bit 3 is said to be a mode of its own.
+#[test]
+fn a_boot_program_chooses_compatibility_with_key0() {
+    let cart = load_cartridge(&image(&LOOP, 0, 0x80, 0), Clock::Board).unwrap();
+    let boot = Some(vec![0; 0x900]);
+    let mut gb = GameBoy::new(cart, machine("cgb").unwrap(), boot).unwrap();
+    for value in 0..=255 {
+        write(&mut gb, 0xFF4C, value);
+        assert_eq!(gb.hw.ppu.cgb_mode, value & 0x0C == 0, "{value}");
+    }
+    write(&mut gb, 0xFF50, 1);
+    write(&mut gb, 0xFF4C, 0);
+    assert!(!gb.hw.ppu.cgb_mode);
+}
+
+#[test]
+fn the_wave_ram_from_its_first_byte_to_its_last() {
+    let mut gb = begin("dmg", false);
+    write(&mut gb, 0xFF1A, 0);
+    for low in 0x30..0x40 {
+        write(&mut gb, 0xFF00 | low, (low * 5) as u8);
+    }
+    for low in 0x30..0x40 {
+        assert_eq!(read(&mut gb, 0xFF00 | low), (low * 5) as u8);
+    }
+}
+
 /// OAM_Corruption_Bug.md: "the PPU is in mode 2", so lines 0 to 143.
 #[test]
 fn the_oam_bug_ends_with_the_last_drawn_line() {
@@ -461,6 +504,25 @@ fn a_text_in_the_ram_is_blarggs_only_with_his_signature() {
         };
         let got = (result.protocol, result.passed, result.text.as_str());
         assert_eq!(got, expected);
+    }
+}
+
+/// Serial_Data_Transfer_(Link_Cable).md: SC bit 7 starts one.
+#[test]
+fn a_text_on_the_serial_port_has_the_bytes_that_were_started() {
+    for word in ["Passed", "Failed"] {
+        let text = format!("a b\n\n{word}\n");
+        // each after an x that is not sent
+        let sent = |byte| {
+            [
+                0x3E, 0x78, 0xE0, 1, 0x3E, 1, 0xE0, 2, 0x3E, byte, 0xE0, 1, 0x3E, 0x81, 0xE0, 2,
+            ]
+        };
+        let mut code: Vec<u8> = text.bytes().flat_map(sent).collect();
+        code.extend(LOOP);
+        let result = run_blargg_serial(&mut power_on(&image(&code, 0, 0, 0), "dmg"), 3);
+        let got = (result.protocol, result.passed, result.text);
+        assert_eq!(got, ("blargg-serial", word == "Passed", text));
     }
 }
 
@@ -711,6 +773,40 @@ fn window_off(name: &str, double: bool) -> Vec<u8> {
     log
 }
 
+/// The next line's mode 3 when LCDC.5 is cleared near the end of one with WX=166 (Window.md: a
+/// monochrome machine's window then starts a line late), and set again.
+fn window_166(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    for x in [4, 20, 90] {
+        for first in 50..66 {
+            for again in [0, 40, 56, 62, 200] {
+                gb.hw.ppu.oam[..2].copy_from_slice(&[37, x]);
+                for (low, value) in [(0x40, 0xB3), (0x43, 0), (0x4A, 0), (0x4B, 166)] {
+                    write(&mut gb, 0xFF00 | low, value);
+                }
+                place(&mut gb, 19, 448, 0);
+                gb.hw.ppu.wy_hit = true;
+                cycles(&mut gb, first);
+                write(&mut gb, 0xFF40, 0x93);
+                cycles(&mut gb, again);
+                write(&mut gb, 0xFF40, if again < 200 { 0xB3 } else { 0x93 });
+                while gb.hw.ppu.ly == 20 {
+                    dots(&mut gb, 1);
+                }
+                while gb.hw.ppu.mode != 3 {
+                    dots(&mut gb, 1);
+                }
+                while gb.hw.ppu.mode == 3 {
+                    dots(&mut gb, 1);
+                }
+                log.push(gb.hw.ppu.ly as u8);
+                log.extend((gb.hw.ppu.dot as u16).to_le_bytes());
+            }
+        }
+    }
+    log
+}
+
 /// What IF and STAT show of a write around the start of HBlank, LY=LYC holding the line high.
 fn around_hblank(name: &str, double: bool) -> Vec<u8> {
     let (mut gb, mut log) = (begin(name, double), Vec::new());
@@ -898,7 +994,7 @@ fn from_e000(_: &str, double: bool) -> Vec<u8> {
 #[test]
 fn nothing_at_these_edges_has_moved() {
     type Kind = fn(&str, bool) -> Vec<u8>;
-    let kinds: [(Kind, &[&str]); 11] = [
+    let kinds: [(Kind, &[&str]); 12] = [
         (
             around_a_line,
             &["d0b871b666cc", "64a90159dc25", "8553dfbe5e07"],
@@ -915,6 +1011,10 @@ fn nothing_at_these_edges_has_moved() {
         (
             window_off,
             &["686198c312e4", "95b4974105dd", "529a0359575a"],
+        ),
+        (
+            window_166,
+            &["76b622e14e82", "b1ca5ef6bc13", "a7b300099274"],
         ),
         (
             around_hblank,

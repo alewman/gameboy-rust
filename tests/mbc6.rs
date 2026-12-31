@@ -510,3 +510,17 @@ fn an_unknown_flash_command_is_forgotten() {
     assert_ne!(identity(&[]), identity(&[0x90]));
     assert_eq!(identity(&[0x12, 0x90]), identity(&[0x90]));
 }
+
+/// No document for the start; MBC6.md, "Flash Enable": off, the chip does not see the bus.
+#[test]
+fn the_flash_is_off_at_power_on() {
+    let mut cart = mbc6();
+    cart.write(0x2800, 8, 0);
+    let shown = |cart: &mut Cartridge| [0, 1].map(|address| peek(cart, address, 0));
+    command(&mut cart, &[0x90]);
+    assert_eq!(shown(&mut cart), [0xFF, 0xFF]);
+    cart.write(0x0C00, 1, 0);
+    assert_eq!(shown(&mut cart), [0xFF, 0xFF]);
+    command(&mut cart, &[0x90]);
+    assert_ne!(shown(&mut cart), [0xFF, 0xFF]);
+}

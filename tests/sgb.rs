@@ -649,13 +649,32 @@ fn the_four_planes_of_a_border_tile() {
     }
 }
 
-/// The reference's docs/sgb.md, "The border fade": by 1.
+/// The reference's docs/sgb.md, "The border fade".
 #[test]
-fn attr_blk_holds_the_fade_up_for_a_frame() {
+fn what_a_command_holds_the_fade_up_for() {
+    for code in 0..0x20 {
+        let mut gb = sgb_machine();
+        one_tile_border(&mut gb, 0x7FFF, 1);
+        let due = sgb(&gb).fade_due;
+        command(&mut gb, code, &[0; 15]);
+        let frames = match code {
+            0x04 | 0x0A | 0x17 => 1,
+            0x0B | 0x13..=0x15 => 3,
+            0x09 => 8,
+            _ => 0,
+        };
+        assert!(sgb(&gb).fading);
+        assert_eq!(sgb(&gb).fade_due, due + frames * SNES_FRAME_T, "{code:02X}");
+    }
+}
+
+/// No document.
+#[test]
+fn the_attribute_files_start_as_palette_0() {
     let mut gb = sgb_machine();
-    one_tile_border(&mut gb, 0x7FFF, 1);
-    let due = sgb(&gb).fade_due;
-    command(&mut gb, 0x04, &[0; 15]);
-    assert!(sgb(&gb).fading);
-    assert_eq!(sgb(&gb).fade_due, due + SNES_FRAME_T);
+    for number in 0..45 {
+        sgb_mut(&mut gb).attr_map.fill(3);
+        command(&mut gb, 0x16, &[number]);
+        assert!(sgb(&gb).attr_map.iter().all(|&palette| palette == 0));
+    }
 }

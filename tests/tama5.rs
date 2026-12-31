@@ -496,3 +496,32 @@ fn a_command_from_c0_on_does_nothing() {
         assert_eq!((rtc_get(&mut cart, 0, 2, None), &cart.ram), (5, &before));
     }
 }
+
+#[test]
+fn its_minutes_and_its_place_on_the_connector() {
+    let mut cart = tama5();
+    for minute in 0..59 {
+        set_time(&mut cart, &format!("97 04 10 0 00 {minute:02} 59"));
+        let after = format!("97 04 10 0 00 {:02} 00", minute + 1);
+        assert_eq!(time(&mut cart, (minute + 1) * SECOND), after);
+    }
+    cart.write(0xA001, 7, 0); // the register that runs a command
+    let state = |cart: &mut Cartridge| (t5(cart).register, t5(cart).command);
+    let before = state(&mut cart);
+    for address in [0x9FFE, 0x9FFF, 0xC000, 0xC001] {
+        cart.write(address, !before.1 & 0x0F, 0);
+        assert_eq!(state(&mut cart), before);
+    }
+}
+
+/// No document: a program can write such a month.
+#[test]
+fn a_month_that_no_calendar_shows_has_31_days() {
+    for month in ["00", "13", "19"] {
+        let mut cart = tama5();
+        set_time(&mut cart, &format!("97 {month} 30 0 23 59 59"));
+        let after = format!("97 {month} 31 1 00 00 00");
+        assert_eq!(time(&mut cart, SECOND), after);
+        assert_eq!(time(&mut cart, 86_401 * SECOND)[6..8], *"01");
+    }
+}
