@@ -576,6 +576,69 @@ fn the_oam_bug_ends_with_the_last_drawn_line() {
     }
 }
 
+/// The IDU rests in that fetch (sm83-python, U4: DIE MODEL, not measured on a chip), so OAM is
+/// harmed as by a plain read, and by any other fetch as by a read with the register's step.
+#[test]
+fn the_fetch_after_a_halt_bug_inside_oam_reads_without_a_step() {
+    let mut apart = 0;
+    for wait in 2..24 {
+        let after = [(Some(true), 0), (None, 0), (Some(false), 0), (None, 1)].map(|(bug, idu)| {
+            let mut gb = on_line("dmg", 30);
+            cycles(&mut gb, wait);
+            gb.hw.ppu.oam = Rng::new(wait as u32).bytes(160);
+            (gb.cpu.pc, gb.cpu.sp) = (0xFE01, 0xDFF0);
+            if let Some(bug) = bug {
+                gb.cpu.halt_bug = bug;
+                gb.step();
+            } else {
+                gb.cpu.idu = idu;
+                read(&mut gb, 0xFE01);
+            }
+            gb.hw.ppu.oam.to_vec()
+        });
+        assert!(after[0] == after[1] && after[2] == after[3], "{wait}");
+        apart += (after[0] != after[2]) as u32;
+    }
+    assert!(apart > 10);
+}
+
+/// HALT's second cycle samples IF at its start (`HALT_CYCLE_HALTED`), a rule for a CPU that then
+/// halts. After the HALT bug there is no such cycle: the byte before PC makes no difference.
+#[test]
+fn a_halt_that_did_not_halt_delays_no_stat_interrupt() {
+    for name in ["dmg", "cgb"] {
+        let [plain, halt] = [0x00, 0x76].map(|before| {
+            let (mut gb, mut log) = (begin(name, false), Vec::new());
+            write(&mut gb, 0xC000, before);
+            for address in 0xC001..0xC009 {
+                write(&mut gb, address, 0x00);
+            }
+            for (select, line, dot, first) in [
+                (0x08, 19, 448, 60),
+                (0x20, 19, 440, 0),
+                (0x40, 19, 440, 0),
+                (0x10, 143, 440, 0),
+            ] {
+                for (phase, wait) in phases(first..first + 9) {
+                    write(&mut gb, 0xFF41, 0);
+                    write(&mut gb, 0xFF45, 20);
+                    place(&mut gb, line, dot + phase, 0);
+                    write(&mut gb, 0xFF41, select);
+                    cycles(&mut gb, wait);
+                    (gb.cpu.if_, gb.cpu.pc, gb.cpu.halt_bug) = (0, 0xC001, true);
+                    for _ in 0..3 {
+                        gb.step();
+                        log.push(gb.cpu.if_ & 2);
+                    }
+                }
+            }
+            log
+        });
+        assert!(plain.contains(&0) && plain.contains(&2));
+        assert_eq!(plain, halt, "{name}");
+    }
+}
+
 #[test]
 fn a_color_that_wakes_from_stop_has_its_memories_back() {
     let mut gb = power_on(&image(&[0x10, 0x00, 0x18, 0xFE], 0, 0x80, 0), "cgb");

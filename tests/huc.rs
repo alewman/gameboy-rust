@@ -996,8 +996,8 @@ fn the_console_saves_the_clock_up_to_now() {
 #[test]
 fn a_state_of_the_old_format_is_refused_and_changes_nothing() {
     let mut state = board(busy_huc3()).save_state();
-    assert_eq!(&state[..8], b"GBRUST10");
-    state[..8].copy_from_slice(b"GBRUST09");
+    assert_eq!(&state[..8], b"GBRUST11");
+    state[..8].copy_from_slice(b"GBRUST10");
     let mut gb = board(huc3());
     let before = gb.save_state();
     assert!(gb.load_state(&state).is_err());

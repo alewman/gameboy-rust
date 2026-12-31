@@ -1,9 +1,24 @@
 <!-- SPDX-License-Identifier: MIT -->
 # Status
 
+## The cores of 2026-12-31
+
+**The reference is gameboy-python `56b006f`**, with sm83-python `653cbc2` and gb-apu-python `eab13e0`; here
+sm83-rust `9e961d4` and gb-apu-rust `7a9c20d`, both beside this repository. **The three move together**:
+under the older board the newer CPU core delays a STAT request after the HALT bug, which nothing asks for.
+
+- `src/board.rs`, `bus_read`: the rule for HALT's own second cycle asks for the HALT bug too, since the
+  fetch after one now has `idu` 0 (DIE MODEL; whether a console delays a STAT request there is not
+  measured). In OAM that fetch harms as a plain read. Two tests in `tests/edges.rs`, one fault.
+- CH3 after a trigger and `Wave::byte`: the save state is `GBRUST11`, and `GBRUST10` is refused.
+- 21 rows of `scripts/seeded-misses.tsv` moved down a line with their text.
+
+Run on 2026-12-31: `SMOKE=1 JOBS=1 scripts/ladder.sh` passes (fmt, clippy, 521 tests, the 9 HuC, Mani and
+MMM01 cases of rung 5, plain and saved at half). The whole ladder has not been run on these cores.
+
 ## The reference's mends of 2026-12-30, and its tests
 
-**The reference is gameboy-python `8d68b5d`.** What its 24 commits since `125c71e` change comes
+**The reference was gameboy-python `8d68b5d`.** What its 24 commits since `125c71e` change comes
 here as four commits of tests and nine of code: a stopped HBlank DMA runs at most the block already due
 (`HDMA_STOP_RUNS_DUE`, HYPOTHESIS); the first frame after the LCD goes on is blank (DOC, the
 picture only); the registers a DMG 0, a Pocket and a DMG game on a Color find after the boot ROM

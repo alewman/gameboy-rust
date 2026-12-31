@@ -30,24 +30,24 @@ src/board.rs	1011	24	2	3	equivalent	only compared with 0 and with > 1	0 of 3000
 src/board.rs	1012	43	2	3	caught	edges:the_time_goes_on_in_stop	0 of 3000
 src/board.rs	1052	45	false	true	caught	edges:a_joypad_interrupt_raised_by_its_own_dispatch_is_lost	-
 src/board.rs	1104	48	24	25	caught	edges:the_bus_log_has_a_field_for_each_part	-
-src/board.rs	1155	34	<	<=	caught	edges:a_write_on_the_bus_of_an_oam_dma_goes_to_the_oam	0 of 3000
-src/board.rs	1170	30	&&	||	equivalent	the first cycle after a wake-up is a fetch, which ends STOP; the CPU is never stopped with the board's flag at 0	0 of 3000
-src/board.rs	1199	24	<	<=	equivalent	$FE00-$FEFF returned above	0 of 3000
-src/board.rs	1319	22	0xA000	0xa001	equivalent	$A000 returned above	0 of 3000
-src/board.rs	1328	46	0	1	caught	edges:nothing_at_these_edges_has_moved	-
-src/board.rs	1339	24	0xE0	0xe1	caught	edges:nothing_at_these_edges_has_moved	-
-src/board.rs	1370	31	0	1	caught	pins:nor_with_many_more_seeds	-
-src/board.rs	1406	89	13	14	caught	edges:an_oam_dma_from_the_vram_reads_the_bank_that_is_mapped	0 of 3000
-src/board.rs	1416	17	..=	..	caught	edges:the_wave_ram_from_its_first_byte_to_its_last	-
-src/board.rs	1466	13	0x50	0x51	caught	edges:ff50_shows_whether_the_boot_rom_is_mapped	0 of 3000
-src/board.rs	1533	54	&	|	caught	edges:a_serial_interrupt_waits_through_a_write_to_sc	-
-src/board.rs	1536	35	&=	|=	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	-
-src/board.rs	1536	38	!	(taken out)	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
-src/board.rs	1536	39	8	9	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
-src/board.rs	1570	39	2	3	equivalent	as board.rs 1536	0 of 3000
-src/board.rs	1611	49	0xC	0xd	caught	edges:a_boot_program_chooses_compatibility_with_key0	-
-src/board.rs	1676	33	0xE000	0xe001	caught	edges:nothing_at_these_edges_has_moved	-
-src/board.rs	1772	41	0xE000	0xe001	caught	edges:a_vram_dma_that_leaves_the_wram_reads_no_more	-
+src/board.rs	1156	34	<	<=	caught	edges:a_write_on_the_bus_of_an_oam_dma_goes_to_the_oam	0 of 3000
+src/board.rs	1171	30	&&	||	equivalent	the first cycle after a wake-up is a fetch, which ends STOP; the CPU is never stopped with the board's flag at 0	0 of 3000
+src/board.rs	1200	24	<	<=	equivalent	$FE00-$FEFF returned above	0 of 3000
+src/board.rs	1320	22	0xA000	0xa001	equivalent	$A000 returned above	0 of 3000
+src/board.rs	1329	46	0	1	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1340	24	0xE0	0xe1	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1371	31	0	1	caught	pins:nor_with_many_more_seeds	-
+src/board.rs	1407	89	13	14	caught	edges:an_oam_dma_from_the_vram_reads_the_bank_that_is_mapped	0 of 3000
+src/board.rs	1417	17	..=	..	caught	edges:the_wave_ram_from_its_first_byte_to_its_last	-
+src/board.rs	1467	13	0x50	0x51	caught	edges:ff50_shows_whether_the_boot_rom_is_mapped	0 of 3000
+src/board.rs	1534	54	&	|	caught	edges:a_serial_interrupt_waits_through_a_write_to_sc	-
+src/board.rs	1537	35	&=	|=	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	-
+src/board.rs	1537	38	!	(taken out)	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
+src/board.rs	1537	39	8	9	equivalent	what is hidden is shown again at the start of the next cycle, before anything reads IF	0 of 3000
+src/board.rs	1571	39	2	3	equivalent	as board.rs 1536	0 of 3000
+src/board.rs	1612	49	0xC	0xd	caught	edges:a_boot_program_chooses_compatibility_with_key0	-
+src/board.rs	1677	33	0xE000	0xe001	caught	edges:nothing_at_these_edges_has_moved	-
+src/board.rs	1773	41	0xE000	0xe001	caught	edges:a_vram_dma_that_leaves_the_wram_reads_no_more	-
 src/boot.rs	146	13	==	!=	caught	boot_search:the_open_boot_rom_is_a_dmgs_alone	-
 src/cartridge/header.rs	50	24	true	false	equivalent	cartridge_type's second value, has RAM, is dropped	-
 src/cartridge/header.rs	53	23	true	false	equivalent	as 50	-
@@ -260,9 +260,9 @@ src/sgb.rs	699	37	2	3	equivalent	only compared with 0	-
 src/sgb.rs	701	37	2	3	equivalent	only compared with 0	-
 src/sgb.rs	915	32	>>	<<	caught	sgb:the_four_planes_of_a_border_tile	-
 src/sgb.rs	1100	24	+=	-=	equivalent	the last field: the position is not used again	-
-src/state.rs	87	30	4	5	caught	edges:a_state_keeps_each_of_the_cpus_flags	-
-src/state.rs	106	23	<	<=	equivalent	a state this short is refused by the decoder too (another message)	-
-src/state.rs	106	25	8	9	equivalent	a state this short is refused by the decoder too (another message)	-
+src/state.rs	88	30	4	5	caught	edges:a_state_keeps_each_of_the_cpus_flags	-
+src/state.rs	107	23	<	<=	equivalent	a state this short is refused by the decoder too (another message)	-
+src/state.rs	107	25	8	9	equivalent	a state this short is refused by the decoder too (another message)	-
 src/testrom.rs	15	49	21	22	caught	edges:a_mooneye_test_ends_with_its_registers	-
 src/testrom.rs	63	45	==	!=	caught	edges:a_mooneye_test_ends_with_its_registers	-
 src/testrom.rs	71	27	false	true	caught	edges:a_mooneye_test_ends_with_its_registers	-

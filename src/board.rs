@@ -1108,6 +1108,7 @@ impl Hw {
     fn bus_read(&mut self, address: u16, cpu: &mut Sm83) -> u8 {
         self.irq.halt_cycle = HALT_CYCLE_HALTED
             && cpu.idu == 0
+            && !cpu.halt_bug // the fetch after a HALT that did not halt: the IDU rests too
             && address == cpu.pc
             && self.peek(address.wrapping_sub(1), cpu) == 0x76;
         self.tick(cpu);
