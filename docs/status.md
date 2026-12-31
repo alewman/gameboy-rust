@@ -14,7 +14,10 @@ under the older board the newer CPU core delays a STAT request after the HALT bu
 - 21 rows of `scripts/seeded-misses.tsv` moved down a line with their text.
 
 Run on 2026-12-31: `SMOKE=1 JOBS=1 scripts/ladder.sh` passes (fmt, clippy, 521 tests, the 9 HuC, Mani and
-MMM01 cases of rung 5, plain and saved at half). The whole ladder has not been run on these cores.
+MMM01 cases of rung 5, plain and saved at half). In lockstep, plain and saved at half, 53 of 53 cases are
+identical: the HALT cases of `cases-rung3.tsv` (11) and `cases-oamdma-cgb.tsv` (4), blargg's halt_bug, and
+37 sound cases of `cases-rung7.tsv` with `--audio`. The new fault is caught. The whole ladder has not been
+run on these cores.
 
 ## The reference's mends of 2026-12-30, and its tests
 
