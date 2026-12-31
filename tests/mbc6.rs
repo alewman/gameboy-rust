@@ -494,3 +494,19 @@ fn a_state_carries_every_field() {
     let st = other.save_state();
     assert!(other.load_state(&st[..st.len() - 1]).is_err());
 }
+
+// -- of the reference's tests/test_edges.py -------------------------------------------
+
+/// No document: after a command that is none, the next one counts as if there had been none.
+#[test]
+fn an_unknown_flash_command_is_forgotten() {
+    let identity = |commands: &[u8]| {
+        let mut cart = flash(false);
+        for &value in commands {
+            command(&mut cart, &[value]);
+        }
+        [0, 1].map(|address| peek(&mut cart, address, 0))
+    };
+    assert_ne!(identity(&[]), identity(&[0x90]));
+    assert_eq!(identity(&[0x12, 0x90]), identity(&[0x90]));
+}

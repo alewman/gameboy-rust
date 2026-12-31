@@ -604,3 +604,58 @@ fn from_skip_boot_the_first_packet_arrives() {
     send(&mut gb, &packet, 0); // MLT_REQ, two players, with no $30 first
     assert_eq!(sgb(&gb).players, 1);
 }
+
+// -- of the reference's tests/test_edges.py -------------------------------------------
+
+/// Joypad_Input.md: the same bits as P1's.
+#[test]
+fn every_button_of_a_pad() {
+    let lines = [
+        (0x20, ["right", "left", "up", "down"]),
+        (0x10, ["a", "b", "select", "start"]),
+    ];
+    for (select, names) in lines {
+        for (bit, name) in names.iter().enumerate() {
+            let mut gb = sgb_machine();
+            gb.sgb_set_pressed(name, true, 0);
+            gb.joypad_write(select);
+            assert_eq!(gb.hw.joypad.read() & 0x0F, 0x0F ^ 1 << bit, "{name}");
+        }
+    }
+}
+
+/// SGB_Command_Border.md: a SNES tile's planes 0 and 1 in its first half, 2 and 3 after.
+#[test]
+fn the_four_planes_of_a_border_tile() {
+    let mut gb = sgb_machine();
+    let mut tiles = [0u8; 64];
+    for (x, y) in (0..64).map(|n| (n % 8, n / 8)) {
+        for plane in 0..4 {
+            let at = 32 + (plane >> 1) * 16 + 2 * y + (plane & 1);
+            tiles[at] |= ((x + y) >> plane & 1) as u8 * (0x80 >> x);
+        }
+    }
+    transfer(&mut gb, 0x13, &tiles, 0);
+    let mut pct = vec![0u8; 4096];
+    pct[..2].copy_from_slice(&le(&[1 | 4 << 10]));
+    let palette: Vec<u16> = (0x100..0x110).collect();
+    pct[0x800..0x820].copy_from_slice(&le(&palette));
+    transfer(&mut gb, 0x14, &pct, 0);
+    fade_through(&mut gb);
+    let words = gb.sgb_render();
+    for (x, y) in (8..64).map(|n| (n % 8, n / 8)) {
+        // (line 0 is not on the screen)
+        assert_eq!(pixel(&words, x, y), palette[(x + y) % 16], "{x} {y}");
+    }
+}
+
+/// The reference's docs/sgb.md, "The border fade": by 1.
+#[test]
+fn attr_blk_holds_the_fade_up_for_a_frame() {
+    let mut gb = sgb_machine();
+    one_tile_border(&mut gb, 0x7FFF, 1);
+    let due = sgb(&gb).fade_due;
+    command(&mut gb, 0x04, &[0; 15]);
+    assert!(sgb(&gb).fading);
+    assert_eq!(sgb(&gb).fade_due, due + SNES_FRAME_T);
+}

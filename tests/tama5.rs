@@ -482,3 +482,17 @@ fn a_saved_clock_is_masked_and_its_bytes_are_where_the_layout_says() {
         assert_eq!(c.phase, 4_194_304 - 1); // 0xFFFFFFFF % SECOND_T
     }
 }
+
+// -- of the reference's tests/test_edges.py -------------------------------------------
+
+/// No document: the readings behind the class name none of them.
+#[test]
+fn a_command_from_c0_on_does_nothing() {
+    let mut cart = tama5();
+    rtc_put(&mut cart, 0, 2, 5);
+    let before = cart.ram.clone();
+    for command in 0xC0..=0xFF {
+        run(&mut cart, command, Some(0x32), None);
+        assert_eq!((rtc_get(&mut cart, 0, 2, None), &cart.ram), (5, &before));
+    }
+}

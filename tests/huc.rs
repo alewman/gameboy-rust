@@ -1030,3 +1030,14 @@ fn a_state_carries_a_chosen_game() {
     cart.write(0x2000, 0x1F, 0);
     assert_eq!(pair(cart), (8, 15)); // the mask still holds
 }
+
+// -- of the reference's tests/test_edges.py -------------------------------------------
+
+#[test]
+fn huc3_has_one_bit_at_07_when_it_is_written_alone() {
+    let mut cart = huc3();
+    for value in 0..16 {
+        put(&mut cart, 0x07, &[value]);
+        assert_eq!(get(&mut cart, 0x07, 1), [value & 1]);
+    }
+}

@@ -3,8 +3,10 @@
 //! (gameboy-python `tests/test_edges.py`).
 //!
 //! Against Pan Docs: MBC1.md, MBC3.md, MBC5.md, MBC6.md, MBC7.md, MMM01.md, Memory_Map.md,
-//! STAT.md, LCDC.md, VDMA.md. The last part is PINS, not truths: `pins.rs`'s first lines hold for
-//! them too, and the hashes are the reference's.
+//! STAT.md, LCDC.md, VDMA.md, Audio.md, Audio_details.md, OAM_Corruption_Bug.md. What needs the
+//! helpers of a cartridge's or the Super Game Boy's file is at the end of that file. The last part
+//! is PINS, not truths: `pins.rs`'s first lines hold for them too, and the hashes are the
+//! reference's.
 
 mod common;
 
@@ -252,6 +254,130 @@ fn a_vblank_stat_interrupt_is_not_taken_back_later_in_the_line() {
             assert_eq!(gb.cpu.if_ & 2, 2, "{name} {double} {phase} {wait}");
         }
     }
+}
+
+/// Audio_details.md, "DIV-APU": bit 4 (5 in double speed) going from 1 to 0.
+#[test]
+fn a_div_write_clocks_the_apu_when_the_bit_was_high() {
+    for double in [false, true] {
+        for (wait, clocks) in [(0x300, false), (0x500, true)] {
+            let mut gb = begin("cgb", double);
+            let writes = [(0x26, 0), (0x04, 0), (0x26, 0x80)];
+            for (low, value) in writes
+                .into_iter()
+                .chain([(0x17, 0xF0), (0x16, 0x3E), (0x19, 0xC0)])
+            {
+                write(&mut gb, 0xFF00 | low, value);
+            }
+            for _ in 0..4 {
+                write(&mut gb, 0xFF04, 0);
+                cycles(&mut gb, wait << double as usize);
+                write(&mut gb, 0xFF04, 0);
+            }
+            assert_eq!(read(&mut gb, 0xFF26) & 2 == 0, clocks, "{double} {wait}");
+        }
+    }
+}
+
+#[test]
+fn a_serial_interrupt_waits_through_a_write_to_sc() {
+    let mut gb = begin("dmg", false);
+    write(&mut gb, 0xFF0F, 0x08);
+    cycles(&mut gb, 4);
+    write(&mut gb, 0xFF02, 0);
+    assert_eq!(gb.cpu.if_ & 0x08, 0x08);
+}
+
+/// OAM_Corruption_Bug.md: "the PPU is in mode 2", so lines 0 to 143.
+#[test]
+fn the_oam_bug_ends_with_the_last_drawn_line() {
+    for (line, mode, harmed) in [
+        (143, 2, true),
+        (144, 1, false),
+        (150, 1, false),
+        (153, 1, false),
+    ] {
+        let changed = (1..100).any(|wait| {
+            let mut gb = begin("dmg", false);
+            let before = Rng::new(wait).bytes(160);
+            gb.hw.ppu.oam.copy_from_slice(&before);
+            place(&mut gb, line, 0, mode);
+            cycles(&mut gb, wait as usize);
+            read(&mut gb, 0xFE00);
+            gb.hw.ppu.oam[..] != before
+        });
+        assert_eq!(changed, harmed, "{line}");
+    }
+}
+
+#[test]
+fn a_color_that_wakes_from_stop_has_its_memories_back() {
+    let mut gb = power_on(&image(&[0x10, 0x00, 0x18, 0xFE], 0, 0x80, 0), "cgb");
+    write(&mut gb, 0xFF40, 0);
+    write(&mut gb, 0xFF00, 0x10); // the buttons
+    let mut rng = Rng::new(3);
+    let ppu = &mut gb.hw.ppu;
+    ppu.vram = rng.bytes(ppu.vram.len());
+    (ppu.bg_pal, ppu.obj_pal) = (rng.bytes(64), rng.bytes(64));
+    let memories = |gb: &GameBoy| {
+        let ppu = &gb.hw.ppu;
+        [ppu.vram.clone(), ppu.bg_pal.clone(), ppu.obj_pal.clone()]
+    };
+    let before = memories(&gb);
+    while !gb.cpu.stopped {
+        gb.step();
+    }
+    for _ in 0..20 {
+        gb.step();
+    }
+    assert!(gb.cpu.stopped && memories(&gb)[0] != before[0]);
+    gb.set_pressed("a", true);
+    for _ in 0..10 {
+        gb.step();
+    }
+    assert!(!gb.cpu.stopped && memories(&gb) == before);
+}
+
+/// A DMG game's: the revision C's late palette writes ask for the palette of each object.
+#[test]
+fn a_still_picture_is_the_same_on_both_colors() {
+    let [e, c] = ["cgb", "cgb-c"].map(|key| {
+        let mut gb = power_on(&image(&LOOP, 0, 0, 0), key);
+        let mut rng = Rng::new(4);
+        gb.hw.ppu.vram = rng.bytes(gb.hw.ppu.vram.len());
+        gb.hw.ppu.oam.copy_from_slice(&rng.bytes(160));
+        gb.hw.ppu.obj_pal = rng.bytes(64);
+        for (low, value) in [(0x40, 0x93), (0x48, 0xE4), (0x49, 0x1B)] {
+            write(&mut gb, 0xFF00 | low, value);
+        }
+        let start = gb.hw.ppu.frames;
+        while gb.hw.ppu.frames < start + 3 {
+            cycles(&mut gb, 1);
+        }
+        gb.hw.ppu.frame.clone()
+    });
+    assert!(e == c);
+    assert!(e.iter().collect::<std::collections::BTreeSet<_>>().len() > 6);
+}
+
+/// Each M-cycle as gameboy-trace unpacks it: the time, the kind (0 read, 1 write, 2 neither), the
+/// address and the value.
+#[test]
+fn the_bus_log_has_a_field_for_each_part() {
+    let mut gb = board("dmg");
+    gb.hw.bus_log = Some(Vec::new());
+    let start = gb.hw.t;
+    write(&mut gb, 0xC0FF, 0xA5);
+    read(&mut gb, 0xC0FF);
+    cycles(&mut gb, 1);
+    let fields = |word: &u64| (word >> 26, word >> 24 & 3, word >> 8 & 0xFFFF, word & 0xFF);
+    let log: Vec<_> = gb.hw.bus_log.unwrap().iter().map(fields).collect();
+    let expected = [
+        (start + 4, 1, 0xC0FF, 0xA5),
+        (start + 8, 0, 0xC0FF, 0xA5),
+        (start + 12, 2, 0, 0),
+    ];
+    assert_eq!(log, expected);
 }
 
 /// Memories of random bytes and a VRAM DMA's addresses written, the LCD off.
@@ -520,6 +646,202 @@ fn window_again(name: &str, double: bool) -> Vec<u8> {
     log
 }
 
+/// How long mode 3 is when LCDC.5 is cleared while the window is drawn, an object to come.
+fn window_off(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    for scx in [0, 3] {
+        for (wx, x) in [4, 12, 40, 166]
+            .into_iter()
+            .flat_map(|wx| [(wx, 20), (wx, 50)])
+        {
+            for (phase, wait) in phases(22 << double as usize..36 << double as usize) {
+                gb.hw.ppu.oam[..2].copy_from_slice(&[36, x]);
+                for (low, value) in [(0x40, 0xB3), (0x43, scx), (0x4A, 0), (0x4B, wx)] {
+                    write(&mut gb, 0xFF00 | low, value);
+                }
+                place(&mut gb, 19, 448 + phase, 0);
+                gb.hw.ppu.wy_hit = true;
+                cycles(&mut gb, wait);
+                write(&mut gb, 0xFF40, 0x93);
+                while gb.hw.ppu.mode == 3 {
+                    dots(&mut gb, 1);
+                }
+                log.extend((gb.hw.ppu.dot as u16).to_le_bytes());
+            }
+        }
+    }
+    log
+}
+
+/// What IF and STAT show of a write around the start of HBlank, LY=LYC holding the line high.
+fn around_hblank(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    let writes = [
+        (0x41, 0x00),
+        (0x41, 0x08),
+        (0x41, 0x40),
+        (0x45, 200),
+        (0x0F, 0),
+    ];
+    for select in [0x40, 0x48, 0x08, 0x60] {
+        for (low, value) in writes {
+            for (phase, wait) in phases(62 << double as usize..67 << double as usize) {
+                write(&mut gb, 0xFF41, 0);
+                write(&mut gb, 0xFF45, 20);
+                place(&mut gb, 19, 448 + phase, 0); // a line's start ends the last HBlank
+                write(&mut gb, 0xFF41, select);
+                cycles(&mut gb, wait);
+                gb.cpu.if_ = 0;
+                cycles(&mut gb, 1);
+                write(&mut gb, 0xFF00 | low, value);
+                log.push(gb.cpu.if_);
+                log.extend([0xFF0F, 0xFF41, 0xFF0F].map(|address| read(&mut gb, address)));
+            }
+        }
+    }
+    log
+}
+
+/// The same around the change of LY from 153 to 0 within its line.
+fn line_153(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    let writes = [
+        (0x0F, 0),
+        (0x45, 0),
+        (0x45, 5),
+        (0x41, 0),
+        (0x41, 0x40),
+        (0x41, 0x60),
+    ];
+    for (select, lyc) in [0x40, 0x50, 0x60]
+        .into_iter()
+        .flat_map(|s| [(s, 0), (s, 153)])
+    {
+        for (low, value) in writes {
+            for (phase, wait) in phases(2..11 << double as usize) {
+                write(&mut gb, 0xFF41, 0);
+                write(&mut gb, 0xFF45, lyc);
+                place(&mut gb, 152, 440 + phase, 1);
+                write(&mut gb, 0xFF41, select);
+                gb.cpu.if_ = 0;
+                cycles(&mut gb, wait);
+                write(&mut gb, 0xFF00 | low, value);
+                log.push(gb.cpu.if_);
+                let shown = [0xFF0F, 0xFF41, 0xFF44, 0xFF41, 0xFF0F];
+                log.extend(shown.map(|address| read(&mut gb, address)));
+            }
+        }
+    }
+    log
+}
+
+/// HALT at each cycle around each STAT interrupt, with and without IME: when it ends.
+fn halts(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (begin(name, double), Vec::new());
+    let rom = &mut gb.hw.cartridge.rom;
+    rom[0x48..0x4B].copy_from_slice(&[0x04, 0x04, 0xD9]); // inc b (twice); reti
+    rom[0x200..0x20C].copy_from_slice(&[
+        0x00, 0x00, 0x76, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x18,
+        0xFE, // halt; inc a...
+    ]);
+    for (select, line, dot, first) in [
+        (0x08, 19, 448, 60 << double as usize),
+        (0x20, 19, 440, 0),
+        (0x40, 19, 440, 0),
+        (0x10, 143, 440, 0),
+    ] {
+        for ime in [false, true] {
+            for (phase, wait) in phases(first..first + 9) {
+                write(&mut gb, 0xFF41, 0);
+                write(&mut gb, 0xFF45, 20);
+                place(&mut gb, line, dot + phase, 0);
+                write(&mut gb, 0xFF41, select);
+                cycles(&mut gb, wait);
+                (gb.cpu.if_, gb.cpu.ie, gb.cpu.ime) = (0, 2, ime);
+                (gb.cpu.pc, gb.cpu.sp, gb.cpu.a, gb.cpu.b) = (0x200, 0xDFF0, 0, 0);
+                let start = gb.hw.t;
+                for _ in 0..8 {
+                    gb.step();
+                    for _ in 0..200 {
+                        if gb.cpu.halted {
+                            gb.step();
+                        }
+                    }
+                    let (cpu, since) = (&gb.cpu, (gb.hw.t - start) as u8);
+                    log.extend([cpu.a, cpu.b, cpu.pc as u8, cpu.if_ & 31, since]);
+                }
+                gb.cpu.halted = false;
+            }
+        }
+    }
+    log
+}
+
+/// What a Color's CPU reads in the first cycles of an OAM DMA, from each bus against each.
+fn dma_conflicts(_: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut log) = (armed(0xC000), Vec::new());
+    double_speed(&mut gb, double);
+    for source in [0x12, 0x80, 0xA0, 0xC1, 0xE0] {
+        for page in [0x12, 0x80, 0xA0, 0xC1, 0xD1, 0xFE] {
+            for low in [0, 1, 2, 9] {
+                for wait in 0..8 {
+                    write(&mut gb, 0xFF46, source);
+                    cycles(&mut gb, wait);
+                    log.push(read(&mut gb, page << 8 | low));
+                    cycles(&mut gb, 170);
+                }
+            }
+        }
+    }
+    log
+}
+
+/// The picture while OAM DMAs run at any moment of it.
+fn drawn_under_dma(name: &str, double: bool) -> Vec<u8> {
+    let (mut gb, mut rng) = (begin(name, double), Rng::new(6));
+    gb.hw.ppu.vram = rng.bytes(gb.hw.ppu.vram.len());
+    (gb.hw.ppu.bg_pal, gb.hw.ppu.obj_pal) = (rng.bytes(64), rng.bytes(64));
+    gb.hw.wram = rng.bytes(gb.hw.wram.len());
+    write(&mut gb, 0xFF40, 0x93);
+    let start = gb.hw.ppu.frames;
+    while gb.hw.ppu.frames < start + 3 {
+        cycles(&mut gb, rng.range(150, 260) as usize);
+        write(&mut gb, 0xFF46, rng.range(0xC0, 0xD0) as u8);
+    }
+    // the reference's frame: a byte a pixel, two on a Color
+    let bytes = 1 + gb.hw.cgb as usize;
+    let frame = gb.hw.ppu.frame.iter();
+    frame
+        .flat_map(|pixel| pixel.to_le_bytes()[..bytes].to_vec())
+        .collect()
+}
+
+/// A channel's level when its envelope is switched on in each half clock of the DIV-APU, of the
+/// eight that make a step.
+fn envelopes(name: &str, double: bool) -> Vec<u8> {
+    let period = 0x800 << double as usize; // in M-cycles
+    let mut log = Vec::new();
+    for half in 0..16 {
+        let mut gb = begin(name, double);
+        for (low, value) in [
+            (0x26, 0),
+            (0x04, 0),
+            (0x26, 0x80),
+            (0x21, 0x80),
+            (0x23, 0x80),
+        ] {
+            write(&mut gb, 0xFF00 | low, value);
+        }
+        cycles(&mut gb, period * half / 2 + 100);
+        write(&mut gb, 0xFF21, 0x81 + (half % 3) as u8);
+        for _ in 0..12 {
+            cycles(&mut gb, period);
+            log.push(gb.hw.apu.ch4.env.volume as u8);
+        }
+    }
+    log
+}
+
 /// Three VRAM DMAs of 2 KiB from an address nothing answers at.
 fn from_e000(_: &str, double: bool) -> Vec<u8> {
     let mut log = Vec::new();
@@ -538,7 +860,7 @@ fn from_e000(_: &str, double: bool) -> Vec<u8> {
 #[test]
 fn nothing_at_these_edges_has_moved() {
     type Kind = fn(&str, bool) -> Vec<u8>;
-    let kinds: [(Kind, &[&str]); 4] = [
+    let kinds: [(Kind, &[&str]); 11] = [
         (
             around_a_line,
             &["d0b871b666cc", "64a90159dc25", "8553dfbe5e07"],
@@ -552,6 +874,22 @@ fn nothing_at_these_edges_has_moved() {
             &["ea9af2e7357c", "101ef35d4bef", "0b790418dd72"],
         ),
         (from_e000, &["-", "c0ef3640fe1c", "c0ef3640fe1c"]),
+        (
+            window_off,
+            &["686198c312e4", "95b4974105dd", "529a0359575a"],
+        ),
+        (
+            around_hblank,
+            &["b19971eac131", "9c08af17efa4", "ce1353f75bf7"],
+        ),
+        (line_153, &["c20256356d4b", "3c7d024a27d9", "cd19ca398112"]),
+        (halts, &["ed87b93701a0", "8c4d7d067f4d", "a22b9f8864be"]),
+        (dma_conflicts, &["-", "3f661fd94814", "3f661fd94814"]),
+        (
+            drawn_under_dma,
+            &["ec9443c0480e", "32ae4428f6ba", "9293f8d398ae"],
+        ),
+        (envelopes, &["-", "9fc27714f9c1", "9fc27714f9c1"]),
     ];
     for (n, (kind, pins)) in kinds.iter().enumerate() {
         for ((name, double), &pin) in [("dmg", false), ("cgb", false), ("cgb", true)]
