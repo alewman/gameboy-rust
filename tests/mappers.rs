@@ -497,7 +497,6 @@ fn a_title_can_fill_sixteen_bytes() {
 
 /// The page has "reducing the actual title size to 15" on later cartridges.
 #[test]
-#[ignore = "waits for the carry of patch 14: the CGB flag shows as the title's sixteenth letter"]
 fn the_cgb_flag_is_no_part_of_the_title() {
     for (flag, shown) in [(0x80, 15), (0xC0, 15), (0x41, 16), (0x00, 15)] {
         let mut rom = image(0, 2, 0);

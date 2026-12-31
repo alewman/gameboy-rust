@@ -139,7 +139,9 @@ pub fn parse_header(rom: &[u8]) -> Header {
     for &byte in &data[0x134..0x14D] {
         checksum = checksum.wrapping_sub(byte).wrapping_sub(1);
     }
-    let raw = &data[0x134..0x144];
+    // with bit 7 set the byte at $0143 is the CGB flag, else the title's sixteenth
+    let title = if data[0x143] & 0x80 != 0 { 15 } else { 16 };
+    let raw = &data[0x134..0x134 + title];
     let end = raw.iter().position(|&b| b == 0).unwrap_or(raw.len());
     let title = raw[..end]
         .iter()
