@@ -22,6 +22,7 @@ quote them in a case: the path may hold spaces). Stdlib only.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import os
 import re
 import shlex
@@ -52,6 +53,65 @@ def mame_set(name: str) -> str:
 DEFAULTS["SGBBOOT"] = mame_set("sns_rom_sgb.zip")
 DEFAULTS["SGB2BOOT"] = mame_set("sns_rom_sgb2.zip")
 PYTHON = Path(os.environ.get("GAMEBOY_REFERENCE_PYTHON", ROOT / "external" / "venv" / "bin" / "python"))
+
+
+# external/: the reference, at the commit docs/status.md names (its pyproject pins its cores)
+PINS = {"gameboy-python": "125c71e"}
+CLONES = tuple(PINS)
+
+
+def reference_key(driver: Path) -> str:
+    """The cache's folder: the reference's commits and this gate's driver, so that no other
+    reference's traces, and no older driver's, are read as this one's."""
+    parts = []
+    for name in CLONES:
+        clone = ["git", "-C", str(ROOT / "external" / name)]
+        head = subprocess.run([*clone, "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True)
+        changed = subprocess.run([*clone, "status", "--porcelain", "--untracked-files=no", "--", "src"],
+                                 capture_output=True, text=True)  # fmt: skip
+        if head.returncode or changed.returncode or changed.stdout.strip():
+            raise SystemExit(f"external/{name} is no clean clone of the reference: NOT RUN")
+        if head.stdout.strip() != PINS[name]:
+            raise SystemExit(f"NOT RUN: external/{name} is at {head.stdout.strip()}, not {PINS[name]}")
+        parts.append(head.stdout.strip())
+    return "-".join([*parts, hashlib.sha256(driver.read_bytes()).hexdigest()[:8]])
+
+
+#: Run by the reference's interpreter: the commit a core was installed from (pip's
+#: ``direct_url.json``), or that of the unchanged checkout it is imported from.
+CORE_COMMIT = """
+import importlib.metadata as m, importlib.util as u, json, subprocess, sys
+name = sys.argv[1]
+try:
+    url = json.loads(m.distribution(name).read_text("direct_url.json") or "{}")
+except m.PackageNotFoundError:
+    url = {}
+commit = url.get("vcs_info", {}).get("commit_id")
+if not commit:
+    spec = u.find_spec(name.replace("-", "_")) or u.find_spec(name.replace("-", "_").removesuffix("_python"))
+    if spec is None:
+        raise SystemExit("not installed")
+    git = ["git", "-C", list(spec.submodule_search_locations)[0]]
+    ask = lambda *a: subprocess.run([*git, *a], capture_output=True, text=True, check=True).stdout.strip()
+    commit = ask("rev-parse", "HEAD") + (" with changed files" if ask("status", "--porcelain", "-uno") else "")
+print(commit)
+"""
+
+
+def require_cores() -> None:
+    """Refuse (NOT RUN) an interpreter whose cores are not at the commits the reference's
+    pyproject.toml pins: an installation of an earlier pin looks the same otherwise."""
+    if not PYTHON.exists():
+        return  # only cached traces of this reference can be judged: a missing one fails its case
+    text = (ROOT / "external" / CLONES[0] / "pyproject.toml").read_text()
+    pins = dict(re.findall(r'^\s*"([a-z0-9-]+) @ git\+[^"@]*@([0-9a-f]{40})"', text, re.M))
+    if not {"sm83-python", "gb-apu-python"} <= set(pins):
+        raise SystemExit("NOT RUN: the reference's pyproject.toml pins no cores")
+    for name, wanted in pins.items():
+        found = subprocess.run([str(PYTHON), "-c", CORE_COMMIT, name], capture_output=True, text=True, cwd="/")
+        if found.stdout.strip() != wanted:
+            what = found.stdout.strip()[:60] or found.stderr.strip()[-200:]
+            raise SystemExit(f"NOT RUN: the reference's {name} is {what}, not {wanted[:7]}")
 
 
 def cases(table: Path) -> list[tuple[str, int, str, list[str]]]:
@@ -89,17 +149,26 @@ def one(case, rust: Path, traces: Path, keep: bool, cache: Path | None, extra: l
             capture_output=True,
             text=True,
             cwd="/",
-            env={**os.environ, "PYPY_GC_NURSERY": os.environ.get("PYPY_GC_NURSERY", "1M")},
+            env={**os.environ, "PYPY_GC_NURSERY": os.environ.get("PYPY_GC_NURSERY", "1M"),
+                 "PYTHONPATH": os.pathsep.join(str(ROOT / "external" / n / "src") for n in CLONES)},
         )
         if reference.returncode:
             partial.unlink(missing_ok=True)
             return name, False, "reference failed: " + reference.stderr.strip()[-300:]
+        if not partial.is_file() or not partial.stat().st_size:
+            partial.unlink(missing_ok=True)
+            return name, False, "the reference wrote no trace"
         partial.rename(ref)
+    if not ref.stat().st_size:
+        return name, False, f"the reference's cached trace is empty: {ref}"
+    ours.unlink(missing_ok=True)  # never judge an earlier run's trace
     board = subprocess.run(
         ["nice", str(rust), *common, "--out", str(ours)], capture_output=True, text=True
     )
     if board.returncode:
         return name, False, "rust failed: " + board.stderr.strip()[-300:]
+    if not ours.is_file() or not ours.stat().st_size:
+        return name, False, "the Rust side wrote no trace"
     seconds = time.monotonic() - began
     with ref.open() as a, ours.open() as b:
         for number, (left, right) in enumerate(zip(a, b)):
@@ -133,6 +202,8 @@ def main() -> int:
                         help="the save-state round trip: this board saves and reloads its state "
                              "half way through each case (gameboy-trace --save-at)")
     args = parser.parse_args()
+    key = reference_key(HERE / "gameboy_trace.py")
+    require_cores()
     rust = args.rust
     if rust is None:
         manifest = str(ROOT / "Cargo.toml")
@@ -143,9 +214,12 @@ def main() -> int:
     args.traces = args.traces.resolve()  # the reference runs from / (no stray imports)
     args.traces.mkdir(parents=True, exist_ok=True)
     if args.reference_cache:
-        args.reference_cache = args.reference_cache.resolve()
+        args.reference_cache = args.reference_cache.resolve() / key
         args.reference_cache.mkdir(parents=True, exist_ok=True)
     todo = [c for c in cases(args.cases) if not args.only or re.search(args.only, c[0])]
+    if not todo:
+        print("NOT RUN: no case of the tables was chosen (0 of 0)")
+        return 2
     todo.sort(key=lambda c: -c[1])  # the longest first, so the pool does not end on one long case
     extra = shlex.split(args.extra)
     failed = 0
