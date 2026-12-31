@@ -44,6 +44,7 @@ both() { table "$@"; table "$@" --save-at-half; }
 
 echo "gameboy-rust $(git rev-parse --short HEAD), reference $(git -C "$REF" rev-parse --short HEAD)"
 cargo fmt --check || fail "cargo fmt"
+python3 scripts/seeded_misses.py || fail "seeded-misses.tsv: a row that no longer stands"
 cargo clippy --release -q --all-targets -- -D warnings || fail "cargo clippy"
 cargo build --release -q || fail "build"
 cargo test --release > "$OUT/test.log" 2>&1 || { cat "$OUT/test.log"; fail "cargo test"; }

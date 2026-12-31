@@ -2,7 +2,9 @@
 # fails), equivalent (read: why nothing can show it) or open. A fault without a verdict is open, never equivalent.
 # "sweep" is scripts/sweep.py's answer, asked before the last tests: boards that differ; "-" was not asked. 0 is no
 # proof: a test caught 10 of these later. Lines and columns are those of the commit that last changed this
-# file. The camera has its own list (docs/status.md).
+# file: scripts/seeded_misses.py says which rows no longer stand, and plants some. The camera has its own list
+# (docs/status.md). One verdict rests on a mend: src/ppu.rs 1405, 4 -> 5, is equivalent only since "Forget the
+# cancellable VBlank STAT interrupt after its first dots".
 # file	line	column	was	fault	verdict	by, or why	sweep
 src/board.rs	43	37	0x01	0x2	equivalent	A is overwritten by boot_disable_value	0 of 3000
 src/board.rs	53	50	0x00	0x1	equivalent	B is overwritten by the title's sum	0 of 3000
@@ -82,21 +84,21 @@ src/cartridge/mod.rs	335	49	>	>=	caught	edges:ram_that_is_not_there_can_be_enabl
 src/cartridge/mod.rs	335	51	0	1	equivalent	as 306	-
 src/cartridge/mod.rs	370	38	0	1	equivalent	as 306	-
 src/cartridge/mod.rs	386	24	0x8000	0x8001	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
-src/cartridge/mod.rs	413	29	0xC000	0xc001	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
-src/cartridge/mod.rs	476	29	<	<=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
-src/cartridge/mod.rs	482	38	0	1	equivalent	as 306	-
-src/cartridge/mod.rs	485	39	0x0C	0xd	caught	huc:mbc3_a_hole_takes_no_write	-
-src/cartridge/mod.rs	496	44	0x40	0x41	caught	edges:bit_6_alone_maps_an_mmm01s_game	-
-src/cartridge/mod.rs	520	34	..	..=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
-src/cartridge/mod.rs	554	9	0	1	equivalent	vin() is called by nothing	-
-src/cartridge/mod.rs	619	21	break	continue	equivalent	after one trailer is off, no size fits the other length	-
-src/cartridge/mod.rs	823	24	0x80	0x81	equivalent	bit 0 is replaced at the end of the function	-
-src/cartridge/mod.rs	839	17	0	1	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
-src/cartridge/mod.rs	839	33	1	2	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
-src/cartridge/mod.rs	839	66	>	>=	equivalent	at 3600 both ways give the same time	-
-src/cartridge/mod.rs	898	23	1	2	caught	mappers:mbc3_latches_on_any_write,mbc3_select_is_four_bits_with_holes;huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
-src/cartridge/mod.rs	902	23	3	4	caught	mappers:mbc3_select_is_four_bits_with_holes	-
-src/cartridge/mod.rs	907	43	-	+	caught	huc:mbc3_a_halted_clock_goes_on_within_its_second	-
+src/cartridge/mod.rs	414	29	0xC000	0xc001	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	484	29	<	<=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	490	38	0	1	equivalent	as 306	-
+src/cartridge/mod.rs	493	39	0x0C	0xd	caught	huc:mbc3_a_hole_takes_no_write	-
+src/cartridge/mod.rs	504	44	0x40	0x41	caught	edges:bit_6_alone_maps_an_mmm01s_game	-
+src/cartridge/mod.rs	528	34	..	..=	caught	edges:a_write_outside_its_addresses_changes_nothing_in_a_cartridge	-
+src/cartridge/mod.rs	562	9	0	1	equivalent	vin() is called by nothing	-
+src/cartridge/mod.rs	627	21	break	continue	equivalent	after one trailer is off, no size fits the other length	-
+src/cartridge/mod.rs	833	24	0x80	0x81	equivalent	bit 0 is replaced at the end of the function	-
+src/cartridge/mod.rs	849	17	0	1	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	849	33	1	2	caught	huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	849	66	>	>=	equivalent	at 3600 both ways give the same time	-
+src/cartridge/mod.rs	908	23	1	2	caught	mappers:mbc3_latches_on_any_write,mbc3_select_is_four_bits_with_holes;huc:mbc3_a_field_out_of_range_wraps_without_a_carry	-
+src/cartridge/mod.rs	912	23	3	4	caught	mappers:mbc3_select_is_four_bits_with_holes	-
+src/cartridge/mod.rs	917	43	-	+	caught	huc:mbc3_a_halted_clock_goes_on_within_its_second	-
 src/cartridge/tama5.rs	40	45	6	7	caught	tama5:its_minutes_and_its_place_on_the_connector	-
 src/cartridge/tama5.rs	43	37	4	5	caught	tama5:its_minutes_and_its_place_on_the_connector	-
 src/cartridge/tama5.rs	187	20	1	2	equivalent	January has 31 days in the last arm too	-
