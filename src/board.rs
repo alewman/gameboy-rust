@@ -44,7 +44,7 @@ pub const POST_BOOT_SGB: [u8; 7] = [0x01, 0x00, 0x14, 0x00, 0x00, 0xC0, 0x60];
 /// ... and for a CGB (Pan Docs Power_Up_Sequence.md): a CGB game, and a DMG game in
 /// compatibility mode
 pub const POST_BOOT_CGB: [u8; 7] = [0x11, 0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D];
-pub const POST_BOOT_CGB_COMPAT: [u8; 7] = [0x11, 0x00, 0x00, 0x00, 0x08, 0x99, 0x1A];
+pub const POST_BOOT_CGB_COMPAT: [u8; 7] = [0x11, 0x00, 0x00, 0x00, 0x08, 0x00, 0x7C];
 
 /// the CGB boot ROM is $0000-$00FF and $0200-$08FF; $0100-$01FF is the cartridge header
 pub const CGB_BOOT_SIZE: usize = 0x900;
@@ -487,17 +487,35 @@ impl GameBoy {
         hw.boot_mapped = false;
     }
 
+    /// The 16 title bytes' sum, for Nintendo's games only: the old licensee code $01, or $33 and
+    /// the new one "01"; otherwise 0 (Pan Docs Power_Up_Sequence.md).
+    fn title_sum(&self) -> u8 {
+        let rom = &self.hw.cartridge.rom;
+        let nintendo = rom[0x14B] == 0x01 || rom[0x14B] == 0x33 && rom[0x144..0x146] == *b"01";
+        let title = rom[0x134..0x144].iter();
+        if nintendo {
+            title.fold(0, |sum, &byte| sum.wrapping_add(byte))
+        } else {
+            0
+        }
+    }
+
     /// The state the CGB boot ROM leaves at $0100 (Pan Docs Power_Up_Sequence.md). A DMG game is
     /// left in compatibility mode with the boot ROM's default palettes (white to black).
     fn skip_boot_cgb(&mut self) {
         let header = &self.hw.cartridge.header;
         let cgb_game = header.cgb_enhanced();
         let cgb_flag = header.cgb_flag;
-        let regs = if cgb_game {
-            POST_BOOT_CGB
-        } else {
-            POST_BOOT_CGB_COMPAT
-        };
+        let mut regs = POST_BOOT_CGB;
+        if !cgb_game {
+            // B is the sum of the title that the boot ROM looks for in its list of palettes, HL
+            // where that left it: two sums end it elsewhere (Pan Docs)
+            regs = POST_BOOT_CGB_COMPAT;
+            regs[1] = self.title_sum();
+            if matches!(regs[1], 0x43 | 0x58) {
+                (regs[5], regs[6]) = (0x99, 0x1A);
+            }
+        }
         self.cpu.restore_state(&Self::post_boot(regs, 0x80));
         let hw = &mut self.hw;
         hw.ppu.cgb_mode = cgb_game;

@@ -237,7 +237,6 @@ fn the_cpu_at_0100_of_the_first_dmg() {
 
 /// All 16 bytes of the title, the last included; HL is $991A for two sums, else $007C.
 #[test]
-#[ignore = "waits for the carry of fault 3: a DMG game on a Color finds one fixed B, DE and HL"]
 fn a_dmg_game_on_a_color_finds_its_title_sum_in_b() {
     hold_cpu(
         "cgb",
