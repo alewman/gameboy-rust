@@ -142,7 +142,6 @@ fn gameboy_trace_says_what_is_wrong() {
 }
 
 #[test]
-#[ignore = "waits for the carry of patch 14: an image too short for a header runs as zeros"]
 fn an_image_must_hold_its_header() {
     let cases = [("nothing.gb", "0 bytes"), ("short.gb", "10 bytes")];
     hold(GAMEBOY, "short", &cases);

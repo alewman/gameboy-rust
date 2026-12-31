@@ -91,6 +91,13 @@ fn has_logo_at(rom: &[u8], offset: usize) -> bool {
 /// A HuC1 or HuC3 must have a good header checksum: their type bytes, $FF and $FE, are also what
 /// an image without a header (Sachen's multicarts, Pro Action Replay) shows by chance.
 pub fn load_cartridge(rom: &[u8], clock: Clock) -> Result<Cartridge, String> {
+    if rom.len() < header::HEADER_END {
+        return Err(format!(
+            "not a Game Boy image: {} bytes, and the header alone ends at {}",
+            rom.len(),
+            header::HEADER_END
+        ));
+    }
     let header = parse_header(rom);
     if rom.len() >= 0x8000 && has_logo_at(rom, rom.len() - 0x8000 + 0x104) {
         let mut menu = parse_header(&rom[rom.len() - 0x8000..]);

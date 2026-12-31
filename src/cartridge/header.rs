@@ -125,7 +125,10 @@ impl Header {
     }
 }
 
-/// Decode the header of `rom`; a ROM shorter than $0150 gets a zero header.
+/// the header ends here
+pub const HEADER_END: usize = 0x150;
+
+/// Decode the header of `rom`; past the end of a shorter one it reads zeros.
 pub fn parse_header(rom: &[u8]) -> Header {
     let mut data = vec![0u8; 0x150];
     let n = rom.len().min(0x150);

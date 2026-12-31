@@ -2,9 +2,6 @@
 //! Boards for the tests that need no ROM file: an image made here, time in M-cycles, and random
 //! data (gameboy-python `tests/boards.py`). The reference's tests reach into the board with
 //! `_store`, which takes no time and is private here: these write as the CPU does, in an M-cycle.
-//!
-//! A test marked `#[ignore = "waits for the carry of ..."]` fails on this board and passes on the
-//! reference, which has been mended there; when the carry comes, its mark goes.
 #![allow(dead_code)] // no test file uses all of it
 
 use gameboy_rust::board::IrqCtx;
