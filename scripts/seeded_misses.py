@@ -22,7 +22,6 @@ import random
 import re
 import subprocess
 import sys
-from pathlib import Path
 
 from seeded_faults import ROOT, TARGET, TREE, near_cargo_toml, run
 

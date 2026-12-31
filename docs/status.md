@@ -15,6 +15,24 @@ Run so far, 2026-12-30: 457 tests pass; `scripts/lockstep.py` on 28 made program
 machines (LCD off and on, HBlank DMA stopped at any moment, OAM DMA, timers), 400 slices each:
 28 of 28 identical. The whole ladder on `8d68b5d`: see the entry that follows its run.
 
+## The third round of seeded faults (2026-12-31)
+
+Tests only: `src/` is as at `52e5264`. `cargo test --release`: 519 pass and 2 are ignored, on stable
+1.99.1 and on 1.88; fmt and clippy clean. The ladder was not run again.
+
+**178 of 200 one-token faults were caught (89.0 %)**, seed 20261231, by the whole suite, control
+passed before and after. The list was drawn after the tests and without the 1,123 places of the
+earlier lists, on a copy that did not have the MBC30's bank register. The list before it gave 137
+of 165 (83.0 %) once the places seen earlier were left out. The two are not strictly the same
+measure: places that earlier lists had used up could not be drawn, so part of the difference may
+be the draw.
+
+Every fault that a list ever found missed is in `scripts/seeded-misses.tsv`, 270 rows, each with a
+verdict. `scripts/seeded_misses.py` says whether every row still stands at its line and column (the
+ladder asks) and plants some: of ten drawn with seed 31122026, the five "caught" were caught by the
+test their row names, and the five "equivalent" failed no test and changed none of 3,000 boards,
+which is no proof.
+
 ## MBC30: a ROM bank register of eight bits (2026-12-28)
 
 **The reference was gameboy-python `125c71e`** (one commit on `bd82138`): the MBC3's ROM bank
