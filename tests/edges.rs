@@ -228,6 +228,32 @@ fn only_bits_3_to_6_of_stat_can_be_written() {
     }
 }
 
+/// The reference's docs/validation.md, "a STAT write can cancel the mode 1 interrupt": in the
+/// M-cycle in which the source rises, so not ten cycles after it.
+#[test]
+fn a_vblank_stat_interrupt_is_not_taken_back_later_in_the_line() {
+    for (name, double) in [
+        ("dmg", false),
+        ("cgb", false),
+        ("compat", false),
+        ("cgb", true),
+    ] {
+        for (phase, wait) in phases(0..12) {
+            let mut gb = begin(name, double);
+            write(&mut gb, 0xFF41, 0);
+            write(&mut gb, 0xFF45, 200);
+            place(&mut gb, 143, 440 + phase, 0);
+            cycles(&mut gb, wait);
+            gb.cpu.if_ = 0;
+            write(&mut gb, 0xFF41, 0x10);
+            cycles(&mut gb, 10);
+            assert_eq!(gb.cpu.if_ & 2, 2, "{name} {double} {phase} {wait}");
+            write(&mut gb, 0xFF41, 0);
+            assert_eq!(gb.cpu.if_ & 2, 2, "{name} {double} {phase} {wait}");
+        }
+    }
+}
+
 /// Memories of random bytes and a VRAM DMA's addresses written, the LCD off.
 fn armed(source: u16) -> GameBoy {
     let mut gb = quiet("cgb");

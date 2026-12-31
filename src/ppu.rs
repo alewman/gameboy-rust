@@ -1406,7 +1406,8 @@ impl Ppu {
                     // the VBlank STAT source: the dispatch sees it on time, IF shows it later
                     self.irq_early_by = MODE1_IRQ_DOT;
                     self.irq_halt_delay = 0;
-                    self.m1_early = M1_CANCEL_CGB != 0 && self.cgb;
+                    // (dot 1 forgets it: set by a write after that, it would last all line)
+                    self.m1_early = M1_CANCEL_CGB != 0 && self.cgb && self.dot < 2;
                 }
                 if oam && self.ly == 0 && self.irq_early_by == 0 {
                     // line 0's OAM interrupt, raised on time, shows in IF a cycle later (Gambatte
