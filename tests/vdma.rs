@@ -196,7 +196,6 @@ fn clearing_bit_7_stops_an_hblank_transfer() {
 /// The write that clears bit 7, at every M-cycle of a line, the one in which the HBlank's block
 /// falls due included: at most that block still runs, and no other.
 #[test]
-#[ignore = "waits for the carry of fault 1: stopped as its block falls due, it runs the whole length"]
 fn a_stop_in_any_cycle_never_starts_a_general_transfer() {
     for (double, value) in [false, true]
         .into_iter()

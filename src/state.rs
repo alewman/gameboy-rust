@@ -20,6 +20,7 @@
 //! the camera are in the state (`cartridge/{mbc6,mbc7,tama5,camera}.rs`): a `GBRUST07` state (the
 //! number the withdrawn camera carry took) or earlier is refused, and no migration is given: old
 //! states do not matter now.
+//! `GBRUST09` since `Hw::hdma_stopped`: a `GBRUST08` state lacks it, and is refused.
 //! `capture_board_state` is here too.
 
 use bincode::Options;
@@ -28,7 +29,7 @@ use sm83::CpuState;
 
 use crate::board::{GameBoy, Hw};
 
-const MAGIC: &[u8; 8] = b"GBRUST08";
+const MAGIC: &[u8; 8] = b"GBRUST09";
 
 #[derive(Serialize, Deserialize)]
 struct Cpu {

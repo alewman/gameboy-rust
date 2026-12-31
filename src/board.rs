@@ -80,6 +80,9 @@ pub const HDMA_START_DS: i32 = 4;
 /// sets hdma_on 3 T after mode 0): dots into HBlank before an HBlank block falls due
 pub const HDMA_HBLANK_LAG: i32 = 4;
 pub const HDMA_HBLANK_LAG_DS: i32 = 2;
+/// HYPOTHESIS: a write that stops an HBlank transfer in the very instruction in which an HBlank's
+/// block falls due still lets that one block run, for its HBlank had begun; false: none runs
+pub const HDMA_STOP_RUNS_DUE: bool = true;
 /// ... and after its last, at single speed; FITTED
 pub const HDMA_END: i32 = 2;
 /// FITTED (Mooneye misc/ppu/vblank_stat_intr-C)
@@ -265,6 +268,8 @@ pub struct Hw {
     pub hdma_hblank: bool,
     /// a block is to run before the next instruction
     pub hdma_due: bool,
+    /// ... and it is the last one of a transfer that was stopped
+    pub hdma_stopped: bool,
     /// ... at the end of this step's opcode fetch
     pub hdma_at_fetch: bool,
     pub idle_units: i32,
@@ -357,6 +362,7 @@ impl GameBoy {
             hdma_blocks: 0,
             hdma_hblank: false,
             hdma_due: false,
+            hdma_stopped: false,
             hdma_at_fetch: false,
             idle_units: 0,
             stopped: 0,
@@ -1639,7 +1645,8 @@ impl Hw {
     }
 
     /// $FF55: bit 7 chooses HBlank (1) or general (0); bits 6-0 are the length in 16-byte
-    /// blocks minus one. Clearing bit 7 while an HBlank transfer runs stops it. An HBlank
+    /// blocks minus one. Clearing bit 7 while an HBlank transfer runs stops it (Pan Docs
+    /// VDMA.md: at most the block already due still runs, `HDMA_STOP_RUNS_DUE`). An HBlank
     /// transfer armed in mode 0 runs its first block at once, also with the LCD off, where no
     /// further HBlank comes (SameSuite `hdma_lcd_off`, `gdma_addr_mask`).
     ///
@@ -1648,8 +1655,10 @@ impl Hw {
     /// remained; no test program we have decides (docs/undocumented-behavior.md).
     fn hdma_control(&mut self, value: u8) {
         self.hdma_blocks = (value & 0x7F) as u32 + 1;
-        if value & 0x80 == 0 && self.hdma_hblank {
+        self.hdma_stopped = value & 0x80 == 0 && self.hdma_hblank;
+        if self.hdma_stopped {
             self.hdma_hblank = false;
+            self.hdma_due = self.hdma_due && HDMA_STOP_RUNS_DUE;
             return;
         }
         self.hdma_hblank = value & 0x80 != 0;
@@ -1696,7 +1705,7 @@ impl Hw {
                 self.hdma_hblank = false;
                 break;
             }
-            if self.hdma_hblank {
+            if self.hdma_hblank || self.hdma_stopped {
                 break;
             }
         }
