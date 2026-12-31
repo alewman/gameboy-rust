@@ -41,6 +41,12 @@ use crate::timer::Timer;
 pub const POST_BOOT_DMG: [u8; 7] = [0x01, 0x00, 0x13, 0x00, 0xD8, 0x01, 0x4D];
 /// ... for an SGB or SGB2 (Pan Docs Power_Up_Sequence.md; A is the boot ROM's $FF50 value)
 pub const POST_BOOT_SGB: [u8; 7] = [0x01, 0x00, 0x14, 0x00, 0x00, 0xC0, 0x60];
+/// the first boot ROM (DMG 0) leaves other values, and the beam in VBlank (Pan Docs)
+pub const POST_BOOT_DMG0: [u8; 7] = [0x01, 0xFF, 0x13, 0x00, 0xC1, 0x84, 0x03];
+/// ... at LY $91, DIV $18; the dot and DIV's low byte are in no document: HYPOTHESIS, mid-range
+pub const DMG0_LY: i32 = 0x91;
+pub const DMG0_DOT: i32 = 228;
+pub const DMG0_COUNTER: u32 = 0x1880;
 /// ... and for a CGB (Pan Docs Power_Up_Sequence.md): a CGB game, and a DMG game in
 /// compatibility mode
 pub const POST_BOOT_CGB: [u8; 7] = [0x11, 0x00, 0x00, 0xFF, 0x56, 0x00, 0x0D];
@@ -410,7 +416,8 @@ impl GameBoy {
         }
     }
 
-    /// The state the DMG boot ROM leaves at $0100 (Pan Docs Power_Up_Sequence.md).
+    /// The state the boot ROM leaves at $0100 (Pan Docs Power_Up_Sequence.md): the DMG's, the
+    /// Pocket's and the DMG 0's here, the others' in methods of their own.
     fn skip_boot(&mut self) {
         let f = 0x80
             | if self.hw.cartridge.header.header_checksum != 0 {
@@ -426,13 +433,19 @@ impl GameBoy {
             self.skip_boot_sgb();
             return;
         }
-        self.cpu.restore_state(&Self::post_boot(POST_BOOT_DMG, f));
+        let dmg0 = self.hw.machine.model == "dmg" && self.hw.machine.revision == "0";
+        let (regs, f) = if dmg0 {
+            (POST_BOOT_DMG0, 0x00)
+        } else {
+            (POST_BOOT_DMG, f)
+        };
+        self.cpu.restore_state(&Self::post_boot(regs, f));
         let hw = &mut self.hw;
         // DIV $AB; the low byte is the counter phase at handoff (TEST ROM: the only phase that
         // passes Mooneye boot_div-dmgABCmgb, verified on DMG ABC; OBSERVED: the real DMG boot ROM
         // on the reference board ends with the same counter. Until 2026-11-26 the source named
         // was dmg-sim's quickboot, set aside: docs/provenance.md "Author respect")
-        hw.timer.counter = 0xABC8;
+        hw.timer.counter = if dmg0 { DMG0_COUNTER } else { 0xABC8 };
         hw.serial.sc = 0;
         hw.ppu.dma.register = 0xFF;
         hw.ppu.bgp = 0xFC;
@@ -446,7 +459,12 @@ impl GameBoy {
         // reference board running the real DMG boot ROM reaches the same line, dot, mode and
         // counter at $0100; Mooneye acceptance bounds it to within 4 dots. Until 2026-11-26 the
         // source was dmg-sim's quickboot, set aside: docs/provenance.md "Author respect")
-        hw.ppu.place(153, 396, 1, &mut ctx);
+        let (ly, dot) = if dmg0 {
+            (DMG0_LY, DMG0_DOT)
+        } else {
+            (153, 396)
+        };
+        hw.ppu.place(ly, dot, 1, &mut ctx);
         hw.apu.skip_boot();
         hw.boot_mapped = false;
     }

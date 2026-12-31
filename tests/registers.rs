@@ -162,7 +162,6 @@ fn the_registers_at_0100() {
 }
 
 #[test]
-#[ignore = "waits for the carry of fault 4: the first DMG starts from the later ones' state"]
 fn the_registers_at_0100_of_the_first_dmg() {
     let own = [(0x00, 0xCF), (0x04, 0x18), (0x41, 0x81), (0x44, 0x91)];
     hold_at_0100("dmg-0", &own);
@@ -227,7 +226,6 @@ fn the_cpu_at_0100_of_a_pocket() {
 }
 
 #[test]
-#[ignore = "waits for the carry of fault 4: the first DMG starts from the later ones' state"]
 fn the_cpu_at_0100_of_the_first_dmg() {
     for checksum in [0, 1] {
         let expected = [0x01, 0x00, 0xFF, 0x13, 0x00, 0xC1, 0x84, 0x03];
