@@ -216,7 +216,6 @@ fn is(gb: &GameBoy, shade: u16) -> bool {
 /// LCDC.md: "the screen will stay blank during the first frame". The frame counts as ever and the
 /// next one shows; so it is again after each switch off, wherever in the frame.
 #[test]
-#[ignore = "waits for the carry of fault 2: the first frame after the LCD goes on is shown"]
 fn the_first_frame_after_lcd_on_is_blank() {
     for (name, ..) in MAPS {
         let mut gb = quiet(name);
@@ -242,25 +241,18 @@ fn the_first_frame_after_lcd_on_is_blank() {
     }
 }
 
-/// The part of it that holds with the first frame shown.
+/// A state saved in the blank frame keeps it blank, and the one after it shown.
 #[test]
-fn the_lcd_off_blanks_the_screen_and_the_second_frame_shows() {
-    for (name, ..) in MAPS {
-        let mut gb = quiet(name);
-        gb.hw.ppu.vram.fill(0xFF);
-        gb.hw.ppu.bg_pal.fill(0);
-        write(&mut gb, 0xFF47, 0xFF);
-        let (blank, black) = if gb.hw.cgb { (0x7FFF, 0) } else { (0, 3) };
-        for off_at in [0, 30, 150] {
-            write(&mut gb, 0xFF40, 0x91);
-            gb.run_frames(2);
-            assert!(is(&gb, black), "{name} {off_at}");
-            while gb.hw.ppu.ly != off_at {
-                gb.step();
-            }
-            write(&mut gb, 0xFF40, 0x11);
-            assert!(is(&gb, blank), "{name} {off_at}");
-        }
+fn a_state_keeps_the_first_frame_blank() {
+    let (mut gb, mut again) = (quiet("dmg"), board("dmg"));
+    gb.hw.ppu.vram.fill(0xFF);
+    write(&mut gb, 0xFF47, 0xFF);
+    write(&mut gb, 0xFF40, 0x91);
+    cycles(&mut gb, 5000);
+    again.load_state(&gb.save_state()).unwrap();
+    for shade in [0, 3] {
+        again.run_frames(1);
+        assert!(is(&again, shade), "{shade}");
     }
 }
 

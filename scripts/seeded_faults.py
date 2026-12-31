@@ -214,7 +214,7 @@ FAULTS += [("chip: " + name, file, old, new) for name, file, old, new in [
      "self.ram_low & self.ram_mask // mode 0", "self.ram_low & !self.ram_mask & 3 // mode 0"),
     ("zip: the first member, whatever it is", "src/boot.rs", "            chosen = i;\n", "            chosen = 0;\n"),
     ("zip: read raw", "src/bin/gameboy.rs", "let data = read_rom(&rom)", "let data = std::fs::read(&rom)"),
-    ("state: the old format number", "src/state.rs", 'b"GBRUST09"', 'b"GBRUST08"'),
+    ("state: the old format number", "src/state.rs", 'b"GBRUST10"', 'b"GBRUST09"'),
     ("state: another chip's taken", "src/state.rs", " || !same_chip {", " || (!same_chip && false) {"),
     ("state: loses the index", HUC, "    pub index: u8,", "    #[serde(skip)]\n    pub index: u8,"),
     ("state: loses the armed tone", HUC, "    pub tone_armed: bool,", "    #[serde(skip)]\n    pub tone_armed: bool,"),

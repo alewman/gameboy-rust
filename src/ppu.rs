@@ -380,6 +380,8 @@ pub struct Ppu {
     pub drawing: bool,
     /// the first line after LCD on: starts at dot 4
     pub line0: bool,
+    /// the LCD was switched on in this frame: the screen stays blank
+    pub first_frame: bool,
     pub mode3_start: i32,
     pub mode0_dot: i32,
     pub m3: i32,
@@ -512,6 +514,7 @@ impl Ppu {
             recent: [0; MODE_READ_LAG],
             drawing: false,
             line0: false,
+            first_frame: false,
             mode3_start: MODE2_END,
             mode0_dot: 0,
             m3: 0,
@@ -770,6 +773,7 @@ impl Ppu {
         if self.ly == 0 {
             self.window_line = 0;
             self.wy_hit = false;
+            self.first_frame = false;
             self.mode3_start = MODE2_END - LINE0_LEAD;
             if self.taps {
                 self.tapped.push(Tap::Frame);
@@ -777,7 +781,13 @@ impl Ppu {
         }
         if self.ly == VBLANK_LINE {
             self.frames += 1;
-            self.frame = self.px().framebuffer.clone();
+            // the LCD shows nothing of the frame in which it was switched on (Pan Docs LCDC.md)
+            self.frame = if self.first_frame {
+                self.blank()
+            } else {
+                self.px().framebuffer.clone()
+            };
+            self.first_frame = false;
             self.mode = 1;
             self.irq_early_by = VBLANK_IF_LATE;
             self.irq_halt_delay = 0;
@@ -1675,6 +1685,7 @@ impl Ppu {
             self.window_active = false;
             self.wy_hit = false;
             self.win_carry = false;
+            self.first_frame = false;
             self.line_objs.clear();
             self.settle(0);
             self.px_mut().lcd_off();
@@ -1685,6 +1696,7 @@ impl Ppu {
             self.dot = LINE0_START_DOT + if self.double_speed { LCD_ON_DS } else { 0 };
             self.ly_lead = if self.double_speed { LY_LEAD_DS } else { 0 };
             self.line0 = true;
+            self.first_frame = true;
             self.mode3_start = MODE2_END;
             self.mode = 0; // line 0 starts in mode 0 (Mooneye ppu/lcdon_timing-GS)
             self.skip_scan = true; // and has no OAM scan

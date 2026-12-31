@@ -21,6 +21,7 @@
 //! number the withdrawn camera carry took) or earlier is refused, and no migration is given: old
 //! states do not matter now.
 //! `GBRUST09` since `Hw::hdma_stopped`: a `GBRUST08` state lacks it, and is refused.
+//! `GBRUST10` since `Ppu::first_frame`: a `GBRUST09` state is refused.
 //! `capture_board_state` is here too.
 
 use bincode::Options;
@@ -29,7 +30,7 @@ use sm83::CpuState;
 
 use crate::board::{GameBoy, Hw};
 
-const MAGIC: &[u8; 8] = b"GBRUST09";
+const MAGIC: &[u8; 8] = b"GBRUST10";
 
 #[derive(Serialize, Deserialize)]
 struct Cpu {
