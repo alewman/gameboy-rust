@@ -102,7 +102,7 @@ fn writes_around_the_overflow() {
 /// The multiplexer's output, ANDed with the enable, goes from high to low.
 fn falls(before: (u32, u8), after: (u32, u8)) -> u32 {
     let level = |(counter, tac): (u32, u8)| {
-        tac & 4 != 0 && counter / (EVERY[tac as usize & 3] * 2) % 2 != 0
+        tac & 4 != 0 && counter % (EVERY[tac as usize & 3] * 4) >= EVERY[tac as usize & 3] * 2
     };
     (level(before) && !level(after)) as u32
 }

@@ -2,7 +2,7 @@
 name = "gameboy-rust"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.88"
 description = "A Rust Game Boy (DMG/CGB) board transcribed from, and proven equivalent to, gameboy-python"
 license = "MIT"
 repository = "https://github.com/alewman/gameboy-rust"

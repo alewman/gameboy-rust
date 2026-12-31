@@ -348,7 +348,8 @@ impl Huc3 {
     /// ([`HUC3_TAG`]), as of the last `tick_to`.
     pub fn trailer(&self) -> Vec<u8> {
         let mut out = HUC3_TAG.to_vec();
-        out.extend(self.memory.chunks_exact(2).map(|m| m[0] | m[1] << 4));
+        let (pairs, _) = self.memory.as_chunks::<2>();
+        out.extend(pairs.iter().map(|m| m[0] | m[1] << 4));
         out.extend_from_slice(&(self.phase as u32).to_le_bytes());
         out
     }

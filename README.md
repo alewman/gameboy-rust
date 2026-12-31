@@ -87,7 +87,7 @@ fn main() {
 Boot ROMs are yours to supply: `--boot PATH`, the `GAMEBOY_BOOT_ROM` variable, or a No-Intro
 `[BIOS]` set under `GAMEBOY_NOINTRO_DIR` (checked by SHA-256); without one the console starts
 in the state the boot ROM leaves. It is a reference board, not a fast one: 600 pictures of a
-test program took 2.2 s on one core of a shared Linux machine (2026-12-22). Rust 1.85 or newer.
+test program took 2.2 s on one core of a shared Linux machine (2026-12-22). Rust 1.88 or newer.
 
 ## How it is tested, and what each test proves
 
