@@ -209,7 +209,6 @@ fn the_cpu_at_0100() {
 }
 
 #[test]
-#[ignore = "waits for the carry of fault 5: a Pocket has A = $01, not $FF"]
 fn the_cpu_at_0100_of_a_pocket() {
     hold_cpu(
         "mgb",

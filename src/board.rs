@@ -437,7 +437,10 @@ impl GameBoy {
         let (regs, f) = if dmg0 {
             (POST_BOOT_DMG0, 0x00)
         } else {
-            (POST_BOOT_DMG, f)
+            // A tells a Pocket ($FF) from a DMG ($01): it is what the ROM writes to $FF50
+            let mut regs = POST_BOOT_DMG;
+            regs[0] = self.hw.machine.boot_disable_value;
+            (regs, f)
         };
         self.cpu.restore_state(&Self::post_boot(regs, f));
         let hw = &mut self.hw;
