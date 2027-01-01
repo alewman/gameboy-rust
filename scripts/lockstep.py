@@ -56,7 +56,7 @@ PYTHON = Path(os.environ.get("GAMEBOY_REFERENCE_PYTHON", ROOT / "external" / "ve
 
 
 # external/: the reference, at the commit docs/status.md names (its pyproject pins its cores)
-PINS = {"gameboy-python": "56b006f"}
+PINS = {"gameboy-python": "7420fa6"}
 CLONES = tuple(PINS)
 
 

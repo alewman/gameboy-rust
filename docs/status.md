@@ -3,7 +3,7 @@
 
 ## The cores of 2026-12-31
 
-**The reference is gameboy-python `56b006f`**, with sm83-python `653cbc2` and gb-apu-python `eab13e0`; here
+**The reference is gameboy-python `7420fa6`** (the code of `56b006f`), with sm83-python `653cbc2` and gb-apu-python `eab13e0`; here
 sm83-rust `9e961d4` and gb-apu-rust `7a9c20d`, both beside this repository. **The three move together**:
 under the older board the newer CPU core delays a STAT request after the HALT bug, which nothing asks for.
 
@@ -16,9 +16,25 @@ under the older board the newer CPU core delays a STAT request after the HALT bu
 Run on 2026-12-31: `SMOKE=1 JOBS=1 scripts/ladder.sh` passes (fmt, clippy, 521 tests, the 9 HuC, Mani and
 MMM01 cases of rung 5, plain and saved at half). In lockstep, plain and saved at half, 53 of 53 cases are
 identical: the HALT cases of `cases-rung3.tsv` (11) and `cases-oamdma-cgb.tsv` (4), blargg's halt_bug, and
-37 sound cases of `cases-rung7.tsv` with `--audio`. The new fault is caught. The whole ladder has not been
-run on these cores. `scripts/lockstep.py` refuses a reference at another commit than `56b006f`, or with other
-cores than its two pins.
+37 sound cases of `cases-rung7.tsv` with `--audio`. The new fault is caught. `scripts/lockstep.py` refuses a
+reference at another commit than `7420fa6`, or with other cores than its two pins.
+
+**The whole ladder, in two halves, same day, the code of `dc84787`:**
+
+| what | result |
+|---|---|
+| fmt, clippy, `cargo test --release` | clean; 521 pass |
+| lockstep, plain and saved at half | cases 36, rung 3 229, rung 5 37, rung 6 64, oamdma 418, SGB 18, rung 7 with `--audio` 119: all identical |
+| Gambatte | DMG-08 1,695 of 1,784; CGB-04c 2,894 of 3,221; both pass lists exact |
+| Mealybug DMG; CGB-D; CGB C; the other pictures | 24 of 24; 20 of 21; 25 of 28; all exact |
+| Gambatte audio | 82 of 87, the reference's list exactly |
+| rung 4 | 1,360 reference results, 1,360 here, 0 differ |
+
+Not run: the seeded faults. The first run stopped at the CGB-04c list: NR52's read at double speed (`b4bae2f` here,
+`a40583b` there) had swapped a pair of verdicts, `sound/ch2_late_reset_nr52_ds_1a` for `_ds_2b`, on both boards alike, and the
+reference's list was the old one. `7420fa6` has the new list; its `src/`, scripts and pinned cores are those of
+`56b006f`, so the traces and the suite results made at `56b006f` were taken over under the new name and not made again. The second half
+was run with them.
 
 ## The reference's mends of 2026-12-30, and its tests
 
